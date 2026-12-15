@@ -7,6 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { ChevronDown, ChevronRight, AlertTriangle } from "lucide-react";
+import { PriorityBadge, CopyBtn, callWindow } from "@/components/leads/lead-intel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sel } from "@/components/leads/util";
@@ -22,6 +25,9 @@ type Row = Record<string, any> & { inAccounts?: boolean };
 const CARGO = ["dry_van", "reefer", "flatbed", "step_deck", "car_hauler", "tanker", "dry_bulk", "box_truck"];
 const FLEET = [["", "Any"], ["1", "<= 1"], ["2", "<= 2"], ["5", "<= 5"], ["10", "<= 10"], ["25", "<= 25"]];
 const LIMITS = ["25", "50", "100", "250", "500"];
+const PITCH_LIMITS = ["25", "50", "100", "250"];
+const SEGMENTS: [string, string][] = [["all", "All 1-3 (recommended)"], ["1", "1 New authority"], ["2", "2 New in field"], ["3", "3 Established underused"], ["4", "4 Larger fleets (last)"]];
+type Counts = { byPriority?: Record<string, number>; bySegment?: Record<string, number>; byEquipment?: Record<string, number> };
 
 const pickLead = (r: Row) => {
   const { id, inAccounts, ...rest } = r; void id; void inAccounts; return rest;
@@ -52,6 +58,12 @@ export default function CarriersTab() {
   const [seqIds, setSeqIds] = useState<string[] | null>(null);
   const [naming, setNaming] = useState(false); const [fName, setFName] = useState("");
   const [stats, setStats] = useState<[string, number][]>([]);
+  // pitchable leads (brief) mode
+  const [seg, setSeg] = useState("all"); const [pLimit, setPLimit] = useState("100");
+  const [verify, setVerify] = useState(true); const [mix, setMix] = useState(true);
+  const [adv, setAdv] = useState(false);
+  const [counts, setCounts] = useState<Counts | null>(null); const [banner, setBanner] = useState(""); const [open, setOpen] = useState<Set<number>>(new Set());
+  const [pitched, setPitched] = useState(false);
 
   useEffect(() => { api("/api/census/stats").then(j => setStats(normStats(j))).catch(() => {}); }, []);
 
@@ -74,20 +86,34 @@ export default function CarriersTab() {
   }
 
   const query = (o = f) => ({ states: o.states, ages: o.ages, fleet: o.fleet, cargo: o.cargo, mcOnly: o.mcOnly, activeOnly: o.activeOnly, hasPhone: o.hasPhone, hasEmail: o.hasEmail, forHire: o.forHire, interstate: o.interstate, limit: o.limit });
-  async function find(q: Record<string, unknown> = query()) {
-    setFinding(true); setHotNote(null);
+  async function find(q: Record<string, unknown> = query(), isPitch = false) {
+    setFinding(true); setHotNote(null); setBanner(""); setCounts(null); setOpen(new Set()); setPitched(isPitch);
     try {
-      const j = await api<{ rows: Row[] }>(`/api/census?${toQuery(q)}`);
-      const r = j.rows ?? []; setRows(r);
+      const j = await api<{ rows: Row[]; counts?: Counts; verifiedCount?: number; motusFailures?: number }>(`/api/census?${toQuery(q)}`);
+      const r = j.rows ?? []; setRows(r); setCounts(j.counts ?? null);
+      if (isPitch && q.verify === "motus") {
+        const unv = r.filter(x => x.motus === "unverified").length;
+        if (j.motusFailures || unv || (r.length > 0 && j.verifiedCount === 0)) setBanner(`Motus could not verify ${unv || j.motusFailures || "some"} lead(s) (rate limited or unavailable). Unverified rows are marked; their MC status may be out of date. Try again later or turn off verification.`);
+      }
       setSel(new Set(r.map((x, i) => (x.inAccounts ? -1 : i)).filter(i => i >= 0)));
-    } catch (e) { toast.error((e as Error).message); } finally { setFinding(false); }
+    } catch (e) {
+      const m = (e as Error).message; toast.error(m);
+      if (/429|rate|motus/i.test(m)) setBanner(`Motus/FMCSA is rate limiting (${m}). Wait a minute and retry, or turn off Motus verification.`);
+    } finally { setFinding(false); }
+  }
+  function findPitch() {
+    const q: Record<string, unknown> = { segment: seg, limit: pLimit, verify: verify ? "motus" : "off", mix: mix ? 1 : 0 };
+    if (f.states.length) q.states = f.states;
+    if (f.cargo.length) q.cargo = f.cargo;
+    if (f.hasEmail) q.hasEmail = true;
+    return find(q, true);
   }
   async function hot() {
     const lpt = settings.loadsPerTruck || {};
     const ranked = Object.entries(lpt).filter(([k, v]) => STATE_NAMES[k] && v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
     if (!ranked.length) return toast.error("Set loads-per-truck by state in Settings > Market first");
     const states = ranked.map(([k]) => k);
-    await find({ states, ages: ["new", "6-12"], fleet: 2, cargo: [], mcOnly: true, activeOnly: true, hasPhone: true, forHire: true, limit: 100 });
+    await find({ states, ages: ["new", "6-12"], fleet: 2, cargo: [], mcOnly: true, activeOnly: true, hasPhone: true, forHire: true, limit: 100 }, false);
     const d = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     setHotNote({ tag: `Hot · ${d}`, note: `Hot lead: young authority (under 12 mo), 1-2 trucks, MC authority with phone, based in high loads-per-truck state (${ranked.map(([k, v]) => `${k} ${v}`).join(", ")}).` });
   }
@@ -101,13 +127,13 @@ export default function CarriersTab() {
     setImporting(true);
     const tag = importTag(settings.timezone);
     try {
-      const leads = chosen.map(x => ({ ...pickLead(x.r), ...(hotNote ? { note: hotNote.note } : {}) }));
+      const leads = chosen.map(x => { const { motus, ...rest } = pickLead(x.r) as Record<string, any>; void motus; const tg = x.r.segment ? [`Seg ${x.r.segment}`] : []; return { ...rest, ...(tg.length ? { tags: tg } : {}), ...(hotNote ? { note: hotNote.note } : {}) }; });
       const tags = hotNote ? hotNote.tag : tag;
       const j = await api<{ created: number; skipped: number; invalid: number; ids: string[] }>("/api/leads/import", { method: "POST", json: { leads, tag: tags, source: "census" } });
       setRecent(p => [...p, { tag: tags, at: new Date().toISOString(), count: j.created }]);
       notifyChanged();
       toast.success(`Added ${j.created}, skipped ${j.skipped} duplicates${j.invalid ? `, ${j.invalid} invalid` : ""}`);
-      setRows(null); setSel(new Set()); setHotNote(null);
+      setRows(null); setSel(new Set()); setHotNote(null); setCounts(null); setBanner("");
       if (settings.askSequenceAfterImport && j.ids?.length) setSeqIds(j.ids);
     } catch (e) { toast.error((e as Error).message); } finally { setImporting(false); }
   }
@@ -152,33 +178,52 @@ export default function CarriersTab() {
 
         <section className="rounded-lg border border-border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="font-semibold">Carrier list finder</h2>
+            <h2 className="font-semibold">Pitchable leads</h2>
             <div className="flex gap-2 flex-wrap">
-              {scope.length > 0 && <Sel label="Saved filters" value="" onChange={v => { const s = scope.find(x => x.name === v); if (s) try { setF({ ...init, ...JSON.parse(s.query) }); } catch {} }} options={[{ value: "", label: "Saved filters..." }, ...scope.map(s => ({ value: s.name, label: s.name }))]} />}
-              <Button variant="outline" size="sm" onClick={saveFilter}>Save this filter</Button>
-              <Button variant="outline" size="sm" onClick={() => { setF(init); setRows(null); setHotNote(null); }}>Reset</Button>
-              <Button variant="outline" size="sm" onClick={hot} disabled={finding}>Hot leads</Button>
+              <Button variant="outline" size="sm" onClick={() => { setF(init); setRows(null); setHotNote(null); setCounts(null); setBanner(""); }}>Reset</Button>
             </div>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="grid content-start gap-1"><Label className="text-xs text-muted-foreground">State (multi)</Label>
-              <div><MultiPick label="State" searchable options={Object.entries(STATE_NAMES).map(([k, n]) => ({ v: k, l: `${k} - ${n}` }))} value={f.states} onChange={v => setF(p => ({ ...p, states: v }))} /></div>
-            </div>
-            <div className="space-y-2">
-              <div className="text-xs text-muted-foreground">Authority age</div>
-              <div className="flex flex-wrap gap-1">{AGE_BUCKETS.map(b => <Chip key={b.key} on={f.ages.includes(b.key)} onClick={() => toggle("ages", b.key)}>{b.label}</Chip>)}</div>
-              <div className="text-xs text-muted-foreground">Equipment / industry</div>
-              <div className="flex flex-wrap gap-1">{CARGO.map(c => <Chip key={c} on={f.cargo.includes(c)} onClick={() => toggle("cargo", c)}>{EQUIP_LABEL[c]}</Chip>)}</div>
-            </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-3 items-end text-sm">
+            <div className="grid gap-1"><Label className="text-xs text-muted-foreground">Segment</Label><Sel label="Segment" value={seg} onChange={setSeg} options={SEGMENTS.map(([v, l]) => ({ value: v, label: l }))} /></div>
+            <div className="grid gap-1"><Label className="text-xs text-muted-foreground">How many</Label><Sel label="How many" value={pLimit} onChange={setPLimit} options={PITCH_LIMITS.map(l => ({ value: l, label: l }))} /></div>
+            <label className="flex items-center gap-2"><Switch checked={verify} onCheckedChange={setVerify} aria-label="Verify in Motus" />Verify in Motus <span className="text-xs text-muted-foreground">(slower, ~1 s per lead)</span></label>
+            <label className="flex items-center gap-2"><Switch checked={mix} onCheckedChange={setMix} aria-label="Balance equipment mix" />Balance equipment mix</label>
+            <Button size="sm" onClick={findPitch} disabled={finding}>{finding ? (verify ? "Searching and verifying..." : "Searching...") : "Find pitchable leads"}</Button>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 items-center text-sm">
-            <label className="flex items-center gap-1">Fleet size <Sel label="Fleet size" value={f.fleet} onChange={v => setF(p => ({ ...p, fleet: v }))} options={FLEET.map(([v, l]) => ({ value: v, label: l }))} /></label>
-            {(["mcOnly", "activeOnly", "hasPhone", "hasEmail", "forHire", "interstate"] as const).map(k => (
-              <label key={k} className="flex items-center gap-1"><Checkbox checked={f[k]} onCheckedChange={c => setF(p => ({ ...p, [k]: !!c }))} />{{ mcOnly: "MC only", activeOnly: "Active only", hasPhone: "Has phone", hasEmail: "Has email", forHire: "For-hire", interstate: "Interstate" }[k]}</label>
-            ))}
-            <label className="flex items-center gap-1">How many <Sel label="How many" value={f.limit} onChange={v => setF(p => ({ ...p, limit: v }))} options={LIMITS.map(l => ({ value: l, label: l }))} /></label>
-            <Button size="sm" onClick={() => find()} disabled={finding}>{finding ? "Searching..." : "Find leads"}</Button>
+          <div>
+            <Button variant="ghost" size="sm" className="gap-1 px-1" aria-expanded={adv} onClick={() => setAdv(v => !v)}>{adv ? <ChevronDown /> : <ChevronRight />}Advanced filters</Button>
+            {adv && (
+              <div className="mt-2 space-y-3 rounded-md border border-border p-3">
+                <p className="text-xs text-muted-foreground">State, equipment and email apply to Find pitchable leads too. The full set below runs the old carrier search ("Search with these filters").</p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {scope.length > 0 && <Sel label="Saved filters" value="" onChange={v => { const s = scope.find(x => x.name === v); if (s) try { setF({ ...init, ...JSON.parse(s.query) }); } catch {} }} options={[{ value: "", label: "Saved filters..." }, ...scope.map(s => ({ value: s.name, label: s.name }))]} />}
+                  <Button variant="outline" size="sm" onClick={saveFilter}>Save this filter</Button>
+                  <Button variant="outline" size="sm" onClick={hot} disabled={finding}>Hot leads</Button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid content-start gap-1"><Label className="text-xs text-muted-foreground">State (multi)</Label>
+                    <div><MultiPick label="State" searchable options={Object.entries(STATE_NAMES).map(([k, n]) => ({ v: k, l: `${k} - ${n}` }))} value={f.states} onChange={v => setF(p => ({ ...p, states: v }))} /></div>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="text-xs text-muted-foreground">Authority age</div>
+                    <div className="flex flex-wrap gap-1">{AGE_BUCKETS.map(b => <Chip key={b.key} on={f.ages.includes(b.key)} onClick={() => toggle("ages", b.key)}>{b.label}</Chip>)}</div>
+                    <div className="text-xs text-muted-foreground">Equipment / industry</div>
+                    <div className="flex flex-wrap gap-1">{CARGO.map(c => <Chip key={c} on={f.cargo.includes(c)} onClick={() => toggle("cargo", c)}>{EQUIP_LABEL[c]}</Chip>)}</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-2 items-center text-sm">
+                  <label className="flex items-center gap-1">Fleet size <Sel label="Fleet size" value={f.fleet} onChange={v => setF(p => ({ ...p, fleet: v }))} options={FLEET.map(([v, l]) => ({ value: v, label: l }))} /></label>
+                  {(["mcOnly", "activeOnly", "hasPhone", "hasEmail", "forHire", "interstate"] as const).map(k => (
+                    <label key={k} className="flex items-center gap-1"><Checkbox checked={f[k]} onCheckedChange={c => setF(p => ({ ...p, [k]: !!c }))} />{{ mcOnly: "MC only", activeOnly: "Active only", hasPhone: "Has phone", hasEmail: "Has email", forHire: "For-hire", interstate: "Interstate" }[k]}</label>
+                  ))}
+                  <label className="flex items-center gap-1">How many <Sel label="How many (manual)" value={f.limit} onChange={v => setF(p => ({ ...p, limit: v }))} options={LIMITS.map(l => ({ value: l, label: l }))} /></label>
+                  <Button size="sm" variant="outline" onClick={() => find(query(), false)} disabled={finding}>{finding ? "Searching..." : "Search with these filters"}</Button>
+                </div>
+              </div>
+            )}
           </div>
+          {banner && <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive bg-destructive/10 p-2 text-sm text-destructive"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{banner}</div>}
+          {counts && <CountChips c={counts} />}
 
           {rows && (
             <div className="space-y-2">
@@ -190,10 +235,10 @@ export default function CarriersTab() {
                 <Table className="text-sm">
                   <TableHeader className="sticky top-0 bg-card text-xs">
                     <TableRow><TableHead className="h-auto w-8 p-2"><Checkbox aria-label="Select all" checked={chosen.length === fresh.length && fresh.length > 0} onCheckedChange={c => setSel(c ? new Set(fresh.map(x => x.i)) : new Set())} /></TableHead>
-                      {["Company", "Owner", "Phone", "State", "Trucks", "DOT", "MC", "Authority"].map(h => <TableHead key={h} className="h-auto p-2">{h}</TableHead>)}</TableRow>
+                      {(pitched ? ["", "Priority", "Score", "Lead type", "Company", "Owner", "Phone", "Email", "State", "Trucks", "Equipment", "Hauling", "Authority since", "Watch-outs", "Call window (PK)"] : ["Company", "Owner", "Phone", "State", "Trucks", "DOT", "MC", "Authority"]).map((h, k) => <TableHead key={h + k} className="h-auto p-2 whitespace-nowrap">{h}</TableHead>)}</TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((r, i) => (
+                    {rows.map((r, i) => pitched ? <PitchRow key={i} r={r} i={i} sel={sel} setSel={setSel} open={open} setOpen={setOpen} /> : (
                       <TableRow key={i} className={`border-t border-border ${r.inAccounts ? "opacity-50" : ""}`}>
                         <TableCell className="p-2"><Checkbox aria-label={`Select ${r.company}`} disabled={!!r.inAccounts} checked={sel.has(i)} onCheckedChange={() => setSel(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; })} /></TableCell>
                         <TableCell className="p-2">{r.company}{r.inAccounts && <span className="ml-1 text-xs text-muted-foreground">(in accounts)</span>}</TableCell>
@@ -253,4 +298,55 @@ export default function CarriersTab() {
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <Button type="button" size="xs" variant={on ? "default" : "outline"} aria-pressed={on} onClick={onClick} className="h-5 rounded-full px-2">{children}</Button>;
+}
+
+function CountChips({ c }: { c: Counts }) {
+  const grp = (title: string, o?: Record<string, number>, fmt: (k: string) => string = k => k) => {
+    const e = Object.entries(o ?? {}).filter(([, n]) => n > 0); if (!e.length) return null;
+    return <div className="flex flex-wrap items-center gap-1"><span className="text-xs text-muted-foreground">{title}</span>{e.map(([k, n]) => <Badge key={k} variant="secondary" className="text-[11px]">{fmt(k)} · {n}</Badge>)}</div>;
+  };
+  return <div className="flex flex-wrap gap-x-4 gap-y-1">
+    {grp("Priority", c.byPriority, k => ({ P1: "P1 Hot", P2: "P2 Warm", P3: "P3 Cold" } as Record<string, string>)[k] ?? k)}
+    {grp("Segment", c.bySegment, k => `Seg ${k}`)}
+    {grp("Equipment", c.byEquipment, k => EQUIP_LABEL[k] ?? k)}
+  </div>;
+}
+
+function PitchRow({ r, i, sel, setSel, open, setOpen }: { r: Row; i: number; sel: Set<number>; setSel: React.Dispatch<React.SetStateAction<Set<number>>>; open: Set<number>; setOpen: React.Dispatch<React.SetStateAction<Set<number>>> }) {
+  const isOpen = open.has(i);
+  const eq = (Array.isArray(r.equipment) ? r.equipment : []).map((e: string) => EQUIP_LABEL[e] ?? e).join(", ");
+  const win = callWindow({ state: r.state ?? null, city: r.city ?? null, timezone: r.timezone ?? null });
+  const toggleOpen = () => setOpen(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; });
+  return (
+    <>
+      <TableRow className={`border-t border-border align-top ${r.inAccounts ? "opacity-50" : ""}`}>
+        <TableCell className="p-2"><Checkbox aria-label={`Select ${r.company}`} disabled={!!r.inAccounts} checked={sel.has(i)} onCheckedChange={() => setSel(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; })} /></TableCell>
+        <TableCell className="p-1"><Button variant="ghost" size="icon-xs" aria-label={isOpen ? "Hide opener" : "Show opener"} aria-expanded={isOpen} onClick={toggleOpen}>{isOpen ? <ChevronDown /> : <ChevronRight />}</Button></TableCell>
+        <TableCell className="p-2"><PriorityBadge p={r.priority} /></TableCell>
+        <TableCell className="p-2 tabular-nums">{r.score ?? ""}</TableCell>
+        <TableCell className="p-2 min-w-40">{r.leadType ?? ""}</TableCell>
+        <TableCell className="p-2 min-w-40">{r.company}{r.inAccounts && <span className="ml-1 text-xs text-muted-foreground">(in accounts)</span>}{r.motus === "unverified" && <Badge variant="outline" className="ml-1 text-[10px] border-destructive text-destructive">Unverified</Badge>}{r.motus === "verified" && <Badge variant="outline" className="ml-1 text-[10px]">Motus ok</Badge>}</TableCell>
+        <TableCell className="p-2 min-w-32">{r.ownerName ?? ""}</TableCell>
+        <TableCell className="p-2 whitespace-nowrap">{r.phone ?? ""}</TableCell>
+        <TableCell className="p-2">{r.email ?? ""}</TableCell>
+        <TableCell className="p-2">{r.state ?? ""}</TableCell>
+        <TableCell className="p-2">{r.trucks ?? ""}</TableCell>
+        <TableCell className="p-2 min-w-24">{eq}</TableCell>
+        <TableCell className="p-2 min-w-40">{r.hauling ?? ""}</TableCell>
+        <TableCell className="p-2 whitespace-nowrap">{r.authorityDate ? String(r.authorityDate).slice(0, 10) : ""}</TableCell>
+        <TableCell className="p-2 min-w-40 text-xs text-muted-foreground">{r.watchOuts ?? ""}</TableCell>
+        <TableCell className="p-2 whitespace-nowrap text-xs">{win}</TableCell>
+      </TableRow>
+      {isOpen && (
+        <TableRow className="bg-muted/30">
+          <TableCell colSpan={16} className="whitespace-normal p-3">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div><div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-muted-foreground">Opener{r.opener && <CopyBtn text={r.opener} label="Copy opener" />}</div><p className="text-sm leading-relaxed">{r.opener || "No opener generated."}</p></div>
+              <div><div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-muted-foreground">Talking point{r.talkingPoint && <CopyBtn text={r.talkingPoint} label="Copy" />}</div><p className="text-sm leading-relaxed">{r.talkingPoint || "-"}</p></div>
+            </div>
+          </TableCell>
+        </TableRow>
+      )}
+    </>
+  );
 }

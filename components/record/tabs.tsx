@@ -30,8 +30,14 @@ function Inline({ value, onSave, type = "text", label }: { value: string; onSave
   return <Input aria-label={label} type={type} value={v} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setV(value); }} />;
 }
 
+function Block({ value, onSave, label }: { value: string; onSave: (v: string) => void; label: string }) {
+  const [v, setV] = useState(value); const [prev, setPrev] = useState(value);
+  if (prev !== value) { setPrev(value); setV(value); }
+  return <Textarea aria-label={label} className="min-h-16" value={v} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== value) onSave(v); }} />;
+}
+
 const monthsOld = (d: string | null) => { if (!d) return null; const t = new Date(d); if (isNaN(+t)) return null; return Math.max(0, Math.floor((Date.now() - +t) / (30.44 * 864e5))); };
-const FIELDS: [string, string, string?][] = [["ownerName", "Owner"], ["company", "Company"], ["phone", "Phone"], ["phone2", "Phone 2"], ["email", "Email", "email"], ["state", "State"], ["city", "City"], ["zip", "ZIP"], ["mcNumber", "MC"], ["dotNumber", "DOT"], ["trucks", "Trucks", "number"], ["authorityDate", "Registration date", "date"]];
+const FIELDS: [string, string, string?][] = [["leadType", "Lead type"], ["priority", "Priority (P1/P2/P3)"], ["score", "Score", "number"], ["segment", "Segment", "number"], ["hauling", "Hauling"], ["milesReported", "Miles reported"], ["drivers", "Drivers", "number"], ["address", "Address"], ["watchOuts", "Watch-outs"], ["ownerName", "Owner"], ["company", "Company"], ["phone", "Phone"], ["phone2", "Phone 2"], ["email", "Email", "email"], ["state", "State"], ["city", "City"], ["zip", "ZIP"], ["mcNumber", "MC"], ["dotNumber", "DOT"], ["trucks", "Trucks", "number"], ["authorityDate", "Registration date", "date"]];
 
 function Profile({ c }: { c: Ctx }) {
   const { lead } = c; const [s] = useSettings(); const [extrasAll, ] = useStore("extras");
@@ -53,6 +59,10 @@ function Profile({ c }: { c: Ctx }) {
         {FIELDS.map(([k, label, type]) => (
           <L key={k} t={label}><Inline label={label} type={type} value={String((lead as any)[k] ?? "")} onSave={v => c.setField(k, type === "number" ? (v === "" ? null : Number(v)) : v === "" && k !== "company" ? null : v)} /></L>
         ))}
+      </div>
+      <div className="grid gap-2">
+        <L t="Opener"><Block label="Opener" value={lead.opener ?? ""} onSave={v => c.setField("opener", v === "" ? null : v)} /></L>
+        <L t="Talking point"><Block label="Talking point" value={lead.talkingPoint ?? ""} onSave={v => c.setField("talkingPoint", v === "" ? null : v)} /></L>
       </div>
       {age != null && <div className="text-xs text-muted-foreground">{age < 6 ? `New authority — ${age} month${age === 1 ? "" : "s"} old` : `Authority ${age} months old`}{lead.state ? ` · ${STATE_NAMES[lead.state] ?? lead.state}` : ""}</div>}
       <L t="Industry / cargo (comma separated)"><Inline label="Cargo" value={lead.cargo.join(", ")} onSave={v => c.setField("cargo", v.split(",").map(x => x.trim()).filter(Boolean))} /></L>

@@ -16,6 +16,7 @@ import { SelectField } from "@/components/app/select-field";
 import { StagePill, confirmDialog } from "@/components/app/lead-bits";
 import { toast } from "@/components/app/toast";
 import { Rail } from "./rail";
+import { CopyBtn, PriorityBadge, callWindow } from "@/components/leads/lead-intel";
 import { Tabs, type Ctx } from "./tabs";
 
 const QUICK = ["no_answer", "lvm", "connected", "callback"];
@@ -174,6 +175,22 @@ export default function LeadRecord({ id }: { id: string }) {
   );
 }
 
+function LeadIntel({ lead }: { lead: Lead }) {
+  const win = callWindow(lead);
+  const facts: [string, string | null | undefined][] = [["Hauling", lead.hauling], ["Miles", lead.milesReported], ["Drivers", lead.drivers != null ? String(lead.drivers) : null], ["Trucks", lead.trucks != null ? String(lead.trucks) : null], ["Authority since", lead.authorityDate ? new Date(lead.authorityDate).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : null], ["Address", lead.address], ["Call window (PK)", win]];
+  const shown = facts.filter(([, v]) => v);
+  if (!lead.opener && !lead.talkingPoint && !lead.watchOuts && !shown.length) return null;
+  return (
+    <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs"><PriorityBadge p={lead.priority} />{lead.score != null && <span className="tabular-nums">Score {lead.score}</span>}{lead.leadType && <span className="text-muted-foreground">{lead.leadType}</span>}</div>
+      {lead.opener && <div><div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-muted-foreground">Opener<CopyBtn text={lead.opener} label="Copy opener" /></div><p className="whitespace-pre-wrap text-base leading-relaxed">{lead.opener}</p></div>}
+      {lead.talkingPoint && <div><div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-muted-foreground">Talking point<CopyBtn text={lead.talkingPoint} label="Copy" /></div><p className="text-sm leading-relaxed">{lead.talkingPoint}</p></div>}
+      {lead.watchOuts && <div role="note" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span><b>Watch-outs:</b> {lead.watchOuts}</span></div>}
+      {shown.length > 0 && <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">{shown.map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>)}</dl>}
+    </div>
+  );
+}
+
 function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone }: { lead: Lead; talk?: string; queue: boolean; advance: () => Promise<void>; onFollowUp: () => void; onSetFollowUp: (d: any) => Promise<void>; onDone: () => void }) {
   const [disp, setDisp] = useState(""); const [note, setNote] = useState(""); const [showTalk, setShowTalk] = useState(true); const [busy, setBusy] = useState(false);
   const [fu, setFu] = useState<null | { date: string; time: string; priority: string }>(null);
@@ -193,6 +210,7 @@ function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone }: { lead
   }
   return (
     <div className="space-y-2 rounded-md border border-border bg-card p-3">
+      <LeadIntel lead={lead} />
       <div className="flex flex-wrap gap-1">{QUICK.map(c => <Button key={c} size="xs" variant={disp === c ? "secondary" : "outline"} aria-pressed={disp === c} onClick={() => setDisp(c)}>{DISPOSITIONS.find(d => d.code === c)?.label}</Button>)}
         <SelectField label="Disposition" value={disp} onChange={setDisp} options={[{ value: "", label: "Disposition..." }, ...DISPOSITIONS.map(d => ({ value: d.code, label: d.label }))]} /></div>
       {talk && <div><Button size="xs" variant="link" className="px-0" onClick={() => setShowTalk(v => !v)}>{showTalk ? "Hide" : "Show"} talk track</Button>{showTalk && <div className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 text-sm">{talk}</div>}</div>}
