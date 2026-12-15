@@ -7,7 +7,7 @@ const NS = "dd:";
 export const DEFAULTS = {
   settings: {
     userName: "", company: "", punchLine: "", theme: "dark", timezone: "auto",
-    dialer: "tel", dialerTemplate: "https://voice.google.com/u/0/calls?a=nc,%2B1{phone}", autoDialNext: false,
+    dialer: "copy", dialerTemplate: "https://voice.google.com/u/0/calls?a=nc,%2B1{phone}", autoDialNext: false,
     activeSequenceId: null, signature: "", dailyEmailCap: 50, dailyCallCap: 150, sendSpacingSec: 45,
     remindMinutes: 10, commissionRate: 6, askSequenceAfterImport: true,
     researchLinks: [
@@ -17,7 +17,7 @@ export const DEFAULTS = {
       { label: "Google", url: "https://www.google.com/search?q={company}+trucking" },
     ],
     spotRates: { van: null, reefer: null, flatbed: null }, manualDiesel: null, loadsPerTruck: {},
-    hiddenCards: [], sidebarCollapsed: true,
+    callbackPhone: "+1 (602) 529-1924", hiddenCards: [], sidebarCollapsed: false,
   } as Settings,
   sequences: PRESET_SEQUENCES as Sequence[],
   templates: BUILTIN_TEMPLATES as EmailTemplate[],

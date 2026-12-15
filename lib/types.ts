@@ -9,6 +9,8 @@ export type Lead = {
   callCount: number; connectCount: number; emailCount: number;
   lastCallAt: string|null; lastDisposition: string|null; lastActivityAt: string|null;
   followUpAt: string|null; followUpPriority: string|null; followUpNotified: boolean;
+  segment: number|null; leadType: string|null; priority: string|null; score: number|null; opener: string|null; talkingPoint: string|null;
+  hauling: string|null; drivers: number|null; milesReported: string|null; watchOuts: string|null; address: string|null;
 };
 export type ActivityType = "call"|"email"|"text"|"skip"|"note"|"stage"|"import"|"enrich"|"followup"|"agreement"|"offer";
 export type Activity = {
@@ -23,14 +25,14 @@ export type EmailTemplate = { id: string; name: string; subject: string; body: s
 export type ResearchLink = { label: string; url: string };
 export type Settings = {
   userName: string; company: string; punchLine: string; theme: "dark"|"cream"; timezone: string; // "auto" or IANA
-  dialer: "tel"|"gvoice"|"custom"; dialerTemplate: string; autoDialNext: boolean;
+  dialer: "copy"|"tel"|"gvoice"|"custom"; dialerTemplate: string; autoDialNext: boolean;
   activeSequenceId: string|null; signature: string; dailyEmailCap: number; dailyCallCap: number; sendSpacingSec: number;
   remindMinutes: number; commissionRate: number; askSequenceAfterImport: boolean;
   researchLinks: ResearchLink[];
   spotRates: { van: number|null; reefer: number|null; flatbed: number|null; asOf?: string };
   manualDiesel: number|null;
   loadsPerTruck: Record<string, number>;
-  hiddenCards: string[]; sidebarCollapsed: boolean;
+  callbackPhone: string; hiddenCards: string[]; sidebarCollapsed: boolean;
 };
 export type SavedFilter = { name: string; scope: string; query: string };
 export type Lane = { id: string; from: string; to: string; equipment: string };

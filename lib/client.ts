@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "@/components/app/toast";
 import type { Lead, Activity, Sequence } from "./types";
 import { getStore, setStore, notifyChanged } from "./store";
 import { isConnect } from "./constants";
@@ -6,6 +7,7 @@ import { advancePatch, currentAction, enrolPatch } from "./sequence";
 
 export async function api<T = any>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers || {}) }, body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body });
+  if (r.redirected && /\/auth\//.test(r.url)) { if (typeof window !== "undefined") window.location.href = "/auth/sign-in"; throw new Error("Session expired, please sign in"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
   return j as T;
@@ -66,4 +68,17 @@ export function dialUrl(phone: string) {
   if (s.dialer === "gvoice") return `https://voice.google.com/u/0/calls?a=nc,%2B1${phone}`;
   if (s.dialer === "custom") return s.dialerTemplate.replace("{phone}", phone);
   return `tel:+1${phone}`;
+}
+
+/** Place a call. With the default "copy" dialer (Google Voice can't be auto-dialled) this copies the number. */
+export async function placeCall(phone: string) {
+  const s = getStore("settings");
+  if (s.dialer === "copy") {
+    const pretty = `(${phone.slice(0, 3)}) ${phone.slice(3, 6)}-${phone.slice(6)}`;
+    try { await navigator.clipboard.writeText(phone); toast.success(`Copied ${pretty}: paste it into Google Voice`); }
+    catch { toast.info(`Number: ${pretty}`); }
+    return;
+  }
+  const u = dialUrl(phone);
+  if (u.startsWith("tel:")) window.location.href = u; else window.open(u, "_blank");
 }
