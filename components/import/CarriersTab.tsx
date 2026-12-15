@@ -70,11 +70,16 @@ export default function CarriersTab() {
   const toggle = <K extends "states" | "ages" | "cargo">(k: K, v: string) => setF(p => ({ ...p, [k]: p[k].includes(v) ? p[k].filter(x => x !== v) : [...p[k], v] }));
 
   async function lookup() {
-    if (!dot.trim() && !mc.trim() && !name.trim()) return toast.error("Enter a USDOT, MC or name");
+    const raw = dot.trim();
+    const num = raw.replace(/\D/g, "");
+    if (!num) return toast.error("Enter a USDOT or MC number");
+    const isMc = /^(mc|mx|ff)/i.test(raw);
     setLooking(true);
     try {
-      const j = await api<{ results: Row[] }>(`/api/fmcsa?${toQuery({ dot: dot.trim(), mc: mc.trim(), name: name.trim() })}`);
-      setResults(j.results ?? []);
+      const get = (k: "dot" | "mc") => api<{ results: Row[] }>(`/api/fmcsa?${toQuery({ [k]: num })}`).then(j => j.results ?? []);
+      let res = await get(isMc ? "mc" : "dot");
+      if (!res.length && !isMc) res = await get("mc"); // bare number: try USDOT first, then MC
+      setResults(res);
     } catch (e) { toast.error((e as Error).message); } finally { setLooking(false); }
   }
   async function addOne(r: Row, i: number) {
@@ -155,9 +160,7 @@ export default function CarriersTab() {
         <section className="rounded-lg border border-border bg-card p-4 space-y-3">
           <h2 className="font-semibold">Individual carrier lookup</h2>
           <form className="flex flex-wrap gap-2 items-end" onSubmit={e => { e.preventDefault(); lookup(); }}>
-            <div className="grid gap-1"><Label className="text-xs text-muted-foreground">USDOT</Label><Input className="h-7 w-32 text-xs" value={dot} onChange={e => setDot(e.target.value)} /></div>
-            <div className="grid gap-1"><Label className="text-xs text-muted-foreground">MC</Label><Input className="h-7 w-32 text-xs" value={mc} onChange={e => setMc(e.target.value)} /></div>
-            <div className="grid gap-1"><Label className="text-xs text-muted-foreground">Company name</Label><Input className="h-7 w-56 text-xs" value={name} onChange={e => setName(e.target.value)} /></div>
+            <div className="grid gap-1"><Label className="text-xs text-muted-foreground">USDOT or MC number</Label><Input className="h-7 w-64 text-xs" placeholder="e.g. 1234567 or MC 123456" value={dot} onChange={e => setDot(e.target.value)} /></div>
             <Button size="sm" type="submit" disabled={looking}>{looking ? "Looking up..." : "Look up"}</Button>
           </form>
           {results && (results.length === 0 ? <p className="text-sm text-muted-foreground">No carriers found.</p> : (
