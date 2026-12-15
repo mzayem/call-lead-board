@@ -1,0 +1,84 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Lead {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company         String
+  ownerName       String?
+  phone           String?   @db.VarChar(20)
+  phone2          String?   @db.VarChar(20)
+  email           String?
+  state           String?   @db.VarChar(2)
+  city            String?
+  zip             String?   @db.VarChar(10)
+  timezone        String?   @db.VarChar(5)
+  dotNumber       String?   @unique @db.VarChar(12)
+  mcNumber        String?   @db.VarChar(12)
+  trucks          Int?
+  equipment       String[]  @default([])
+  cargo           String[]  @default([])
+  authorityStatus String?   @db.VarChar(12)
+  authorityDate   DateTime?
+  source          String?   @db.VarChar(12)
+
+  stage            String    @default("prospect") @db.VarChar(16)
+  status           String    @default("new") @db.VarChar(12)
+  tags             String[]  @default([])
+  note             String?
+  owner            String?
+  sequenceId       String?   @db.VarChar(40)
+  sequenceName     String?
+  sequenceStart    DateTime?
+  stepIndex        Int       @default(0)
+  stepLabel        String?   @db.VarChar(40)
+  nextDueAt        DateTime?
+  callCount        Int       @default(0)
+  connectCount     Int       @default(0)
+  emailCount       Int       @default(0)
+  lastCallAt       DateTime?
+  lastDisposition  String?   @db.VarChar(24)
+  lastActivityAt   DateTime?
+  followUpAt       DateTime?
+  followUpPriority String?   @db.VarChar(8)
+  followUpNotified Boolean   @default(false)
+
+  activities Activity[]
+
+  @@index([stage])
+  @@index([state])
+  @@index([nextDueAt])
+  @@index([followUpAt])
+  @@index([mcNumber])
+  @@index([updatedAt])
+}
+
+// Second (and last) table: the actions taken on a lead, shared across reps.
+model Activity {
+  id          String   @id @default(cuid())
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  at          DateTime @default(now())
+  type        String   @db.VarChar(12) // call email text skip note stage import enrich followup agreement offer
+  by          String?
+  disposition String?  @db.VarChar(24)
+  connected   Boolean  @default(false)
+  subject     String?
+  body        String?
+  note        String?
+  number      String?  @db.VarChar(20)
+
+  @@index([leadId, at])
+  @@index([at])
+  @@index([type])
+}

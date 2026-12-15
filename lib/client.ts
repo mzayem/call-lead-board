@@ -1,0 +1,69 @@
+"use client";
+import type { Lead, Activity, Sequence } from "./types";
+import { getStore, setStore, notifyChanged } from "./store";
+import { isConnect } from "./constants";
+import { advancePatch, currentAction, enrolPatch } from "./sequence";
+
+export async function api<T = any>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
+  const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers || {}) }, body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+  return j as T;
+}
+export type LeadPatch = { set?: Record<string, unknown>; inc?: { callCount?: number; connectCount?: number; emailCount?: number }; addTags?: string[]; removeTags?: string[] };
+export const getLead = (id: string) => api<Lead>(`/api/leads/${id}`);
+export const patchLead = async (id: string, p: LeadPatch) => { const l = await api<Lead>(`/api/leads/${id}`, { method: "PATCH", json: p }); notifyChanged(); return l; };
+export const logActivity = async (a: Partial<Activity> & { leadId: string; type: Activity["type"] }) => {
+  const by = getStore("settings").userName || null;
+  const r = await api<Activity>("/api/activity", { method: "POST", json: { by, ...a } }); notifyChanged(); return r;
+};
+export const toQuery = (o: Record<string, unknown>) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length)) p.set(k, Array.isArray(v) ? v.join(",") : String(v)); return p.toString(); };
+export const seqFor = (id?: string | null): Sequence | undefined => getStore("sequences").find(s => s.id === id);
+
+/** Log a call and apply every side effect from the spec. Returns the updated lead. */
+export async function logCall(lead: Lead, opts: { disposition: string; note?: string }) {
+  const connect = isConnect(opts.disposition);
+  const now = new Date();
+  const set: Record<string, unknown> = { lastCallAt: now.toISOString(), lastDisposition: opts.disposition, lastActivityAt: now.toISOString(),
+    status: connect ? "connected" : lead.status === "connected" ? "connected" : "attempted" };
+  const addTags = ["Contacted"];
+  if (opts.note?.trim()) set.note = `${lead.note ? lead.note + "\n" : ""}${now.toLocaleDateString()}: ${opts.note.trim()}`;
+  if (lead.stage === "prospect") {
+    if (opts.disposition === "not_interested" || opts.disposition === "has_dispatcher") set.stage = "cool_off";
+  }
+  if (opts.disposition === "bad_number") set.stage = "disqualified";
+  const seq = seqFor(lead.sequenceId);
+  if (seq && currentAction(seq, lead)?.kind === "call") { const a = advancePatch(seq, lead); Object.assign(set, a.set); addTags.push(...a.addTags); }
+  await logActivity({ leadId: lead.id, type: "call", disposition: opts.disposition, connected: connect, note: opts.note, number: lead.phone ?? undefined });
+  return patchLead(lead.id, { set, inc: { callCount: 1, connectCount: connect ? 1 : 0 }, addTags });
+}
+export async function skipStep(lead: Lead) {
+  const seq = seqFor(lead.sequenceId); if (!seq) return lead;
+  const a = advancePatch(seq, lead);
+  await logActivity({ leadId: lead.id, type: "skip", note: lead.stepLabel ?? undefined });
+  return patchLead(lead.id, { set: a.set, addTags: a.addTags });
+}
+export function emailsSentToday() { const l = getStore("emailLog"); return l.day === new Date().toDateString() ? l.sent : 0; }
+/** Send a real email via SMTP and apply side effects. Throws if the daily cap is reached. */
+export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string; text: string }) {
+  const s = getStore("settings");
+  if (emailsSentToday() >= s.dailyEmailCap) throw new Error(`Daily email cap (${s.dailyEmailCap}) reached`);
+  await api("/api/email/send", { method: "POST", json: { to: o.to, subject: o.subject, text: o.text } });
+  setStore("emailLog", { day: new Date().toDateString(), sent: emailsSentToday() + 1 });
+  const set: Record<string, unknown> = { lastActivityAt: new Date().toISOString() };
+  const addTags = ["Contacted"];
+  const seq = seqFor(lead.sequenceId);
+  if (seq && currentAction(seq, lead)?.kind === "email") { const a = advancePatch(seq, lead); Object.assign(set, a.set); addTags.push(...a.addTags); }
+  await logActivity({ leadId: lead.id, type: "email", subject: o.subject, body: o.text });
+  return patchLead(lead.id, { set, inc: { emailCount: 1 }, addTags });
+}
+export async function enrol(ids: string[], seq: Sequence, start = new Date()) {
+  const e = enrolPatch(seq, start);
+  await api("/api/leads/bulk", { method: "PATCH", json: { ids, set: e.set, addTags: e.addTags } }); notifyChanged();
+}
+export function dialUrl(phone: string) {
+  const s = getStore("settings");
+  if (s.dialer === "gvoice") return `https://voice.google.com/u/0/calls?a=nc,%2B1${phone}`;
+  if (s.dialer === "custom") return s.dialerTemplate.replace("{phone}", phone);
+  return `tel:+1${phone}`;
+}
