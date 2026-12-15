@@ -109,6 +109,12 @@ export function buildWhere(input: string | P | Record<string, string | undefined
   if (due) { const d = new Date(due); if (!isNaN(+d)) and.push({ nextDueAt: { lte: d } }); }
   const sl = list(p, "stepLabel"); if (sl.length) and.push({ stepLabel: { in: sl } });
 
+  const prio = list(p, "priority").map(x => x.toUpperCase()).filter(x => ["P1", "P2", "P3"].includes(x));
+  if (prio.length) and.push({ priority: { in: prio } });
+  const segs = list(p, "segment").map(x => parseInt(x, 10)).filter(x => isFinite(x));
+  if (segs.length) and.push({ segment: { in: segs } });
+  const lt = list(p, "leadType"); if (lt.length) and.push({ leadType: { in: lt } });
+
   const owner = list(p, "owner");
   if (owner.length) {
     const real = owner.filter(o => o !== "__none__");
@@ -121,8 +127,8 @@ export function buildWhere(input: string | P | Record<string, string | undefined
   return and.length ? { AND: and } : {};
 }
 
-const SORTS = ["stage", "state", "followUpAt", "authorityDate", "trucks", "company", "lastCallAt", "lastActivityAt", "callCount", "updatedAt", "nextDueAt", "createdAt"];
-const NULLABLE = ["state", "followUpAt", "authorityDate", "trucks", "lastCallAt", "lastActivityAt", "nextDueAt"];
+const SORTS = ["stage", "state", "followUpAt", "authorityDate", "trucks", "company", "lastCallAt", "lastActivityAt", "callCount", "updatedAt", "nextDueAt", "createdAt", "score", "priority"];
+const NULLABLE = ["state", "followUpAt", "authorityDate", "trucks", "lastCallAt", "lastActivityAt", "nextDueAt", "score", "priority"];
 
 export function buildOrderBy(input: string | P | Record<string, string | undefined> | null | undefined): Prisma.LeadOrderByWithRelationInput[] {
   const p = toParams(input);
@@ -130,6 +136,14 @@ export function buildOrderBy(input: string | P | Record<string, string | undefin
   if (!SORTS.includes(sort)) sort = "default";
   const dirIn = p.get("dir");
   if (sort === "default") return [{ updatedAt: dirIn === "asc" ? "asc" : "desc" }, { id: "asc" }];
+  if (sort === "score") {
+    const d = dirIn === "asc" ? "asc" : "desc";
+    return [{ score: { sort: d, nulls: "last" } }, { id: "asc" }];
+  }
+  if (sort === "priority") {
+    const d = dirIn === "desc" ? "desc" : "asc";
+    return [{ priority: { sort: d, nulls: "last" } }, { score: { sort: "desc", nulls: "last" } }, { id: "asc" }];
+  }
   const dir = dirIn === "desc" ? "desc" : "asc";
   const first = (NULLABLE.includes(sort) ? { [sort]: { sort: dir, nulls: "last" } } : { [sort]: dir }) as Prisma.LeadOrderByWithRelationInput;
   return [first, { id: "asc" }];

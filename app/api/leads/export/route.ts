@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const maxDuration = 60;
 
-const COLS = ["company", "ownerName", "phone", "phone2", "email", "state", "city", "zip", "timezone", "dotNumber", "mcNumber", "trucks", "equipment", "cargo", "authorityStatus", "authorityDate", "source", "stage", "status", "tags", "note", "owner", "sequenceName", "stepLabel", "nextDueAt", "callCount", "connectCount", "emailCount", "lastCallAt", "lastDisposition", "lastActivityAt", "followUpAt", "followUpPriority", "createdAt", "updatedAt"] as const;
+const COLS = ["company", "ownerName", "phone", "phone2", "email", "state", "city", "zip", "timezone", "dotNumber", "mcNumber", "trucks", "equipment", "cargo", "authorityStatus", "authorityDate", "source", "stage", "status", "tags", "note", "owner", "sequenceName", "stepLabel", "nextDueAt", "callCount", "connectCount", "emailCount", "lastCallAt", "lastDisposition", "lastActivityAt", "followUpAt", "followUpPriority", "createdAt", "updatedAt", "segment", "leadType", "priority", "score", "opener", "talkingPoint", "hauling", "drivers", "milesReported", "watchOuts", "address"] as const;
 
 function cell(v: unknown): string {
   if (v == null) return "";

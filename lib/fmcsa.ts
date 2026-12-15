@@ -1,5 +1,10 @@
 import { AGE_BUCKETS } from "./constants";
 import { normPhone, normState, normEmail, normId } from "./normalize";
+import {
+  CARGO_FLAG_COLUMNS, classifySegment, score as scoreCand, leadType as leadTypeOf, buildOpener, buildTalkingPoint, haulingText, milesReportedText,
+  watchOuts as watchOutsOf, ownerText, companyText, addressText, callWindow, timezoneCode, authoritySince, mcSinceDate, equipmentFromCargo,
+  type Cand, type Segment,
+} from "./leadScoring";
 
 export const CENSUS_URL = "https://data.transportation.gov/resource/az4n-8mr2.json";
 
@@ -28,7 +33,7 @@ export const CARGO_COLUMNS: Record<string, { label: string; equipment: string }>
   crgo_construct: { label: "Construction", equipment: "flatbed" },
 };
 
-const FIELDS = ["dot_number","legal_name","dba_name","status_code","add_date","phone","cell_phone","email_address","company_officer_1","phy_street","phy_city","phy_state","phy_zip","power_units","truck_units","carrier_operation","classdef","docket1prefix","docket1","docket1_status_code", ...Object.keys(CARGO_COLUMNS)];
+const FIELDS = ["dot_number","legal_name","dba_name","status_code","add_date","mcs150_date","phone","cell_phone","email_address","company_officer_1","company_officer_2","phy_street","phy_city","phy_state","phy_zip","phy_country","power_units","truck_units","total_drivers","mcs150_mileage","mcs150_mileage_year","hm_ind","carrier_operation","classdef","docket1prefix","docket1","docket1_status_code","recordable_crash_rate","safety_rating", ...Array.from(new Set([...Object.keys(CARGO_COLUMNS), ...CARGO_FLAG_COLUMNS]))];
 
 export type CensusRow = Record<string, string | undefined>;
 
@@ -37,6 +42,11 @@ export interface MappedCarrier {
   state: string | null; city: string | null; zip: string | null; dotNumber: string | null; mcNumber: string | null;
   trucks: number | null; equipment: string[]; cargo: string[]; authorityStatus: string | null; authorityDate: string | null;
   source: string; allowedToOperate?: boolean | null; inAccounts?: boolean;
+  // lead-brief fields
+  timezone?: string | null; segment?: number | null; leadType?: string | null; priority?: string | null; score?: number | null;
+  opener?: string | null; talkingPoint?: string | null; hauling?: string | null; drivers?: number | null; milesReported?: string | null;
+  watchOuts?: string | null; address?: string | null; callWindow?: string | null; authoritySince?: string | null;
+  motus?: "verified" | "unverified" | "off";
 }
 
 const title = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase());
@@ -52,7 +62,12 @@ export function mapCensusRow(r: CensusRow): MappedCarrier {
   const prefix = String(r.docket1prefix ?? "").toUpperCase();
   const mc = prefix === "MC" || prefix === "MX" ? normId(r.docket1) : null;
   const trucks = parseInt(String(r.power_units ?? r.truck_units ?? ""), 10);
+  const cand = censusToCand(r);
+  const seg = classifySegment(cand);
+  const extra = seg ? leadFields(cand, seg) : {};
   return {
+    ...extra,
+    drivers: parseInt(String(r.total_drivers ?? ""), 10) || null,
     company: (r.legal_name || r.dba_name || "Unknown").trim(),
     ownerName: r.company_officer_1 ? title(r.company_officer_1.trim()) : null,
     phone: normPhone(r.phone) ?? normPhone(r.cell_phone),
@@ -69,6 +84,57 @@ export function mapCensusRow(r: CensusRow): MappedCarrier {
     authorityStatus: r.status_code === "A" ? "active" : r.status_code === "I" ? "inactive" : null,
     authorityDate: addDateToIso(r.add_date),
     source: "fmcsa",
+  };
+}
+
+export function censusToCand(r: CensusRow): Cand {
+  const num = (v?: string) => { const x = parseInt(String(v ?? ""), 10); return isFinite(x) ? x : null; };
+  const prefix = String(r.docket1prefix ?? "").toUpperCase();
+  const officers = [r.company_officer_1, r.company_officer_2].filter((x): x is string => !!x && !!x.trim()).map(name => ({ name: name.trim() }));
+  const crash = parseFloat(String(r.recordable_crash_rate ?? ""));
+  const mYear = num(r.mcs150_mileage_year);
+  const miles = num(r.mcs150_mileage);
+  return {
+    dot: normId(r.dot_number), mc: prefix === "MC" || prefix === "MX" ? normId(r.docket1) : null,
+    legalName: (r.legal_name || r.dba_name || "Unknown").trim(), dbaName: r.dba_name?.trim() || null,
+    officers, email: normEmail(r.email_address), phone: normPhone(r.phone) ?? normPhone(r.cell_phone),
+    phone2: normPhone(r.phone) && normPhone(r.cell_phone) && normPhone(r.phone) !== normPhone(r.cell_phone) ? normPhone(r.cell_phone) : null,
+    street: r.phy_street?.trim() || null, city: r.phy_city?.trim() || null, state: normState(r.phy_state), zip: r.phy_zip?.trim().slice(0, 10) || null,
+    country: r.phy_country?.trim() || "US",
+    trucks: num(r.power_units) ?? num(r.truck_units), drivers: num(r.total_drivers),
+    miles: miles && miles > 0 ? miles : null, milesYear: miles && miles > 0 && mYear ? mYear : null,
+    hazmat: String(r.hm_ind ?? "").toUpperCase() === "Y",
+    cargoKeys: CARGO_FLAG_COLUMNS.filter(c => String(r[c] ?? "").toUpperCase() === "X"),
+    addDate: r.add_date ?? null, mcs150Date: r.mcs150_date ?? null, classdef: r.classdef ?? null,
+    dotActive: r.status_code ? r.status_code === "A" : true, interstate: r.carrier_operation ? r.carrier_operation === "A" : null,
+    mcActive: r.docket1_status_code ? r.docket1_status_code === "A" : null,
+    crashRate: isFinite(crash) ? crash : null, safetyRating: r.safety_rating ?? null,
+    inspections: null, motus: "off",
+  };
+}
+
+/** All brief-derived Lead fields for a candidate in a given segment. */
+export function leadFields(c: Cand, seg: Segment) {
+  const win = callWindow(c.state, c.city, null);
+  return {
+    segment: seg, leadType: leadTypeOf(c, seg), priority: null as string | null, score: scoreCand(c, seg),
+    opener: buildOpener(c, seg), talkingPoint: buildTalkingPoint(c, seg), hauling: haulingText(c, seg),
+    drivers: c.drivers ?? null, milesReported: milesReportedText(c), watchOuts: watchOutsOf(c), address: addressText(c),
+    timezone: timezoneCode(c.state, c.city, null), callWindow: win?.text ?? null, authoritySince: authoritySince(mcSinceDate(c)),
+    ownerName: ownerText(c), company: companyText(c), motus: c.motus ?? "off",
+  };
+}
+
+/** Full Lead-shaped carrier from a (possibly Motus-enriched) candidate. */
+export function candToCarrier(c: Cand, seg: Segment): MappedCarrier {
+  const f = leadFields(c, seg);
+  const since = mcSinceDate(c);
+  return {
+    ...f,
+    phone: c.phone, phone2: c.phone2 ?? null, email: c.email, state: c.state, city: c.city ? title(c.city) : null, zip: c.zip ?? null,
+    dotNumber: c.dot, mcNumber: c.mc, trucks: c.trucks, equipment: equipmentFromCargo(c.cargoKeys),
+    cargo: Object.keys(CARGO_COLUMNS).filter(k => c.cargoKeys.includes(k)).map(k => CARGO_COLUMNS[k].label),
+    authorityStatus: "active", authorityDate: since ? since.toISOString().slice(0, 10) : null, source: "fmcsa",
   };
 }
 
@@ -122,10 +188,16 @@ function headers(): Record<string, string> {
   return h;
 }
 
+export class CensusRateLimitError extends Error {
+  constructor() { super("FMCSA census (data.transportation.gov) is rate-limiting this server (HTTP 429). It can last for hours; set SOCRATA_APP_TOKEN or try again later."); this.name = "CensusRateLimitError"; }
+}
+
+/** revalidate = 0 -> no-store (use for big pages). */
 export async function socrata(params: Record<string, string>, revalidate = 300): Promise<CensusRow[]> {
   const url = new URL(CENSUS_URL);
   for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
-  const res = await fetch(url, { headers: headers(), next: { revalidate } });
+  const res = await fetch(url, revalidate === 0 ? { headers: headers(), cache: "no-store" } : { headers: headers(), next: { revalidate } });
+  if (res.status === 429) throw new CensusRateLimitError();
   if (!res.ok) throw new Error(`Census query failed (${res.status})`);
   return res.json();
 }
@@ -177,4 +249,37 @@ export function mapQcCarrier(c: QcCarrier): MappedCarrier {
     authorityStatus: c.allowedToOperate === "Y" ? "active" : c.allowedToOperate === "N" ? "inactive" : null,
     authorityDate: null, source: "fmcsa", allowedToOperate: c.allowedToOperate ? c.allowedToOperate === "Y" : null,
   };
+}
+
+// ---- segment-aware SoQL (docs/LEAD_BRIEF.md) ----
+export const SEGMENT3_WHERE = "docket1prefix='MC' AND docket1 between '1300000' and '1499999' AND status_code='A' AND carrier_operation='A' AND docket1_status_code='A' AND hm_ind='N' AND mcs150_mileage_year in ('2025','2026') AND email_address IS NOT NULL AND phone IS NOT NULL AND power_units in ('1','2','3','4','5')";
+const inList = (a: (string | number)[]) => a.map(x => soqlStr(String(x))).join(",");
+const COMMON_NEW = "docket1prefix='MC' AND status_code='A' AND carrier_operation='A' AND docket1_status_code='A' AND hm_ind='N' AND email_address IS NOT NULL AND phone IS NOT NULL AND classdef like '%AUTHORIZED FOR HIRE%'";
+
+/** WHERE for segment 1/2/3/4. add_date is text YYYYMMDD so ranges compare as text. docket1 is text: re-check MC numerically after pulling. */
+export function segmentWhere(segment: 1 | 2 | 3 | 4, states: string[] = []): string {
+  let w: string;
+  if (segment === 1) w = `${COMMON_NEW} AND add_date >= ${soqlStr(monthsAgo(6))} AND power_units in (${inList([1, 2, 3])}) AND docket1 between '1750000' and '9999999'`;
+  else if (segment === 2) w = `${COMMON_NEW} AND add_date >= ${soqlStr(monthsAgo(18))} AND add_date < ${soqlStr(monthsAgo(6))} AND power_units in (${inList([1, 2, 3])}) AND docket1 between '1700000' and '1850000'`;
+  else if (segment === 3) w = SEGMENT3_WHERE;
+  else w = `${COMMON_NEW} AND power_units in (${inList([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])}) AND (crgo_genfreight='X' OR crgo_coldfood='X' OR crgo_produce='X' OR crgo_meat='X')`;
+  const st = states.map(x => normState(x)).filter((x): x is string => !!x);
+  if (st.length) w += ` AND phy_state in(${inList(st)})`;
+  return w;
+}
+
+/** Pull up to 5,000 rows per page; more pages only while `wantMore(rowsSoFar)` says so. 429 -> CensusRateLimitError. */
+export async function fetchSegmentRows(segment: 1 | 2 | 3 | 4, opts: { states?: string[]; maxPages?: number; wantMore?: (rows: CensusRow[]) => boolean } = {}): Promise<CensusRow[]> {
+  const out: CensusRow[] = [];
+  const maxPages = opts.maxPages ?? 3;
+  for (let page = 0; page < maxPages; page++) {
+    const rows = await socrata({
+      $select: FIELDS.join(","), $where: segmentWhere(segment, opts.states), $order: segment === 3 ? "mcs150_mileage_year DESC, dot_number DESC" : "add_date DESC, dot_number DESC",
+      $limit: "5000", $offset: String(page * 5000),
+    }, 0);
+    out.push(...rows);
+    if (rows.length < 5000) break;
+    if (page + 1 < maxPages && opts.wantMore && !opts.wantMore(out)) break;
+  }
+  return out;
 }

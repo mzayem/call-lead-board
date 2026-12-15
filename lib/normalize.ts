@@ -62,6 +62,17 @@ export function cleanLead(input: Record<string, unknown>) {
   if (has("lastActivityAt")) o.lastActivityAt = date(input.lastActivityAt);
   if (has("followUpAt")) { o.followUpAt = date(input.followUpAt); o.followUpNotified = false; }
   if (has("followUpPriority")) o.followUpPriority = ["high","medium","low"].includes(input.followUpPriority as string) ? input.followUpPriority : null;
+  if (has("segment")) { const n = parseInt(String(input.segment), 10); o.segment = isFinite(n) && n >= 1 && n <= 9 ? n : null; }
+  if (has("leadType")) o.leadType = str(input.leadType, 80);
+  if (has("priority")) { const p = String(input.priority ?? "").trim().toUpperCase(); o.priority = p === "P1" || p === "P2" || p === "P3" ? p : null; }
+  if (has("score")) { const n = Math.round(Number(input.score)); o.score = isFinite(n) && input.score !== null && input.score !== "" ? Math.max(0, Math.min(100, n)) : null; }
+  if (has("opener")) o.opener = str(input.opener, 2000);
+  if (has("talkingPoint")) o.talkingPoint = str(input.talkingPoint, 2000);
+  if (has("hauling")) o.hauling = str(input.hauling, 200);
+  if (has("drivers")) { const n = parseInt(String(input.drivers), 10); o.drivers = isFinite(n) && n >= 0 ? n : null; }
+  if (has("milesReported")) o.milesReported = str(input.milesReported, 60);
+  if (has("watchOuts")) o.watchOuts = str(input.watchOuts, 500);
+  if (has("address")) o.address = str(input.address, 200);
   if (o.state && !("timezone" in o)) o.timezone = STATE_TZ[o.state as string] ?? null;
   else if (o.state && !o.timezone) o.timezone = STATE_TZ[o.state as string] ?? null;
   return o;
