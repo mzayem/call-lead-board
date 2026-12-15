@@ -3,10 +3,10 @@ generator client {
   previewFeatures = ["driverAdapters"]
 }
 
+// prisma/schema.prisma
 datasource db {
   provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  url  	    = env("DATABASE_URL")
 }
 
 model Lead {
@@ -53,6 +53,19 @@ model Lead {
   followUpPriority String?   @db.VarChar(8)
   followUpNotified Boolean   @default(false)
 
+  // Lead-finder brief fields (scored, call-ready)
+  segment      Int?
+  leadType     String?  @db.VarChar(80)
+  priority     String?  @db.VarChar(8)   // P1 | P2 | P3
+  score        Int?
+  opener       String?
+  talkingPoint String?
+  hauling      String?
+  drivers      Int?
+  milesReported String?
+  watchOuts    String?
+  address      String?
+
   activities Activity[]
 
   @@index([stage])
@@ -61,6 +74,7 @@ model Lead {
   @@index([followUpAt])
   @@index([mcNumber])
   @@index([updatedAt])
+  @@index([priority, score])
 }
 
 // Second (and last) table: the actions taken on a lead, shared across reps.
