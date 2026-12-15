@@ -1,0 +1,238 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { AlertTriangle, Bell, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Phone, SkipForward, Sparkles } from "lucide-react";
+import type { Lead } from "@/lib/types";
+import { api, placeCall, enrol, getLead, logActivity, logCall, patchLead, sendLeadEmail, skipStep, toQuery } from "@/lib/client";
+import { currentAction, endOfDay, renderTemplate } from "@/lib/sequence";
+import { getStore, onChanged, setStore, useSettings, useStore } from "@/lib/store";
+import { DISPOSITIONS, EQUIP_LABEL, STATE_TZ, TZ_IANA } from "@/lib/constants";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { SelectField } from "@/components/app/select-field";
+import { StagePill, confirmDialog } from "@/components/app/lead-bits";
+import { toast } from "@/components/app/toast";
+import { Rail } from "./rail";
+import { Tabs, type Ctx } from "./tabs";
+
+const QUICK = ["no_answer", "lvm", "connected", "callback"];
+const fmt = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v == null ? "" : String(v));
+
+function useLocalTime(lead: Lead | null) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick(x => x + 1), 15000); return () => clearInterval(t); }, []);
+  if (!lead) return null;
+  const code = lead.timezone || (lead.state ? STATE_TZ[lead.state] : "");
+  const zone = TZ_IANA[code ?? ""]; if (!zone) return null;
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", hour12: false }).format(now)) % 24;
+  return { code, text: new Intl.DateTimeFormat([], { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(now), warn: hour < 8 || hour >= 19 };
+}
+
+export default function LeadRecord({ id }: { id: string }) {
+  const router = useRouter(); const path = usePathname(); const sp = useSearchParams();
+  const base = path.startsWith("/sequence") ? "/sequence" : "/prospecting";
+  const queue = sp.get("queue") === "1";
+  const [s] = useSettings(); const [templates] = useStore("templates"); const [sequences] = useStore("sequences");
+  const [lead, setLead] = useState<Lead | null>(null); const [err, setErr] = useState("");
+  const [panel, setPanel] = useState<"" | "call" | "email">("");
+  const [ids, setIds] = useState<string[]>([]);
+  const [railOpen, setRailOpen] = useState(true); const [railW, setRailW] = useState(360);
+  const leadRef = useRef<Lead | null>(null); leadRef.current = lead;
+  const lt = useLocalTime(lead);
+
+  const reload = useCallback(() => { getLead(id).then(l => { setLead(l); setErr(""); }).catch(e => setErr(e.message)); }, [id]);
+  useEffect(() => { setLead(null); reload(); return onChanged(reload); }, [reload]);
+
+  // queue list (cached for the session so advancing doesn't reshuffle it)
+  useEffect(() => {
+    if (!queue) { sessionStorage.removeItem("dd:queue"); return; }
+    try { const c = JSON.parse(sessionStorage.getItem("dd:queue") || "null"); if (c && Date.now() - c.at < 3.6e6 && c.ids.includes(id)) { setIds(c.ids); return; } } catch {}
+    const seqId = getStore("settings").activeSequenceId;
+    api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 150 })}`)
+      .then(r => { const x = r.rows.map(l => l.id); setIds(x); sessionStorage.setItem("dd:queue", JSON.stringify({ ids: x, at: Date.now() })); }).catch(() => {});
+  }, [queue, id]);
+  const idx = ids.indexOf(id);
+  const prevId = idx > 0 ? ids[idx - 1] : null; const nextId = idx >= 0 ? ids[idx + 1] ?? null : null;
+  const goto = (to: string) => router.push(`${base}/${to}?queue=1`);
+  async function advance() {
+    if (!queue) return;
+    if (!nextId) { toast.success("Queue finished"); router.push("/sequence"); return; }
+    if (getStore("settings").autoDialNext) { try { const n = await getLead(nextId); if (n.phone) placeCall(n.phone); } catch {} }
+    goto(nextId);
+  }
+
+  async function setField(field: string, value: unknown) {
+    const cur = leadRef.current; if (!cur) return;
+    const from = (cur as any)[field]; if (fmt(from) === fmt(value)) return;
+    setLead({ ...cur, [field]: value } as Lead);
+    try {
+      await patchLead(cur.id, { set: { [field]: value } });
+      setStore("history", h => [...h, { leadId: cur.id, at: new Date().toISOString(), by: s.userName, changes: [{ field, from, to: value }] }]);
+      if (field === "stage") await logActivity({ leadId: cur.id, type: "stage", note: `${from} -> ${value}` });
+    } catch (e: any) { setLead(cur); toast.error(e.message); }
+  }
+  async function setFollowUp(d: { date: string; time: string; priority: string; remind: boolean }) {
+    const cur = leadRef.current; if (!cur) return;
+    const iso = new Date(`${d.date}T${d.time || "09:00"}`).toISOString();
+    try {
+      await patchLead(cur.id, { set: { followUpAt: iso, followUpPriority: d.priority, followUpNotified: false } });
+      setStore("history", h => [...h, { leadId: cur.id, at: new Date().toISOString(), by: s.userName, changes: [{ field: "followUpAt", from: cur.followUpAt, to: iso }] }]);
+      await logActivity({ leadId: cur.id, type: "followup", note: `Follow-up ${new Date(iso).toLocaleString()} (${d.priority})${d.remind ? " · email 15 min before" : ""}` });
+      toast.success("Follow-up set");
+    } catch (e: any) { toast.error(e.message); }
+  }
+  async function enrich() {
+    const cur = leadRef.current; if (!cur) return;
+    if (!cur.dotNumber) return toast.error("Add a DOT number first");
+    try {
+      const j = await api<any>(`/api/fmcsa?dot=${encodeURIComponent(cur.dotNumber)}`);
+      const r = j?.carrier ?? j?.result ?? j?.results?.[0] ?? j ?? {};
+      const pick = (...k: string[]) => { for (const x of k) if (r[x] != null && r[x] !== "") return r[x]; return undefined; };
+      const cand: Record<string, unknown> = { company: pick("company", "legalName", "legal_name"), ownerName: pick("ownerName", "officer", "company_officer_1"), phone: pick("phone"), email: pick("email", "email_address"),
+        state: pick("state", "phy_state"), city: pick("city", "phy_city"), zip: pick("zip", "phy_zip"), mcNumber: pick("mcNumber", "mc"), trucks: pick("trucks", "power_units"), authorityDate: pick("authorityDate", "add_date") };
+      const set: Record<string, unknown> = {}; const changes: { field: string; from: unknown; to: unknown }[] = [];
+      for (const [k, v] of Object.entries(cand)) { const cv = (cur as any)[k]; if (v !== undefined && (cv == null || cv === "")) { set[k] = k === "trucks" ? Number(v) : String(v); changes.push({ field: k, from: cv, to: set[k] }); } }
+      if (!changes.length) return toast.success("Nothing new to fill");
+      await patchLead(cur.id, { set });
+      setStore("history", h => [...h, { leadId: cur.id, at: new Date().toISOString(), by: s.userName, changes }]);
+      await logActivity({ leadId: cur.id, type: "enrich", note: `Filled: ${changes.map(c => c.field).join(", ")}` });
+      toast.success(`Filled ${changes.length} field(s)`);
+    } catch (e: any) { toast.error(e.message); }
+  }
+  async function del() {
+    const cur = leadRef.current; if (!cur) return;
+    if (!(await confirmDialog(`Delete ${cur.company}? This cannot be undone.`))) return;
+    try { await api(`/api/leads/${cur.id}`, { method: "DELETE" }); toast.success("Lead deleted"); router.push("/prospecting"); } catch (e: any) { toast.error(e.message); }
+  }
+  async function skip() {
+    if (!lead) return;
+    try { await skipStep(lead); if (queue) await advance(); } catch (e: any) { toast.error(e.message); }
+  }
+  function dial() {
+    if (!lead?.phone) return toast.error("No phone number");
+    placeCall(lead.phone);
+    setPanel("call");
+  }
+  async function seqChange(v: string) {
+    if (!lead) return;
+    try {
+      if (v === "") await patchLead(lead.id, { set: { sequenceId: null, sequenceName: null, sequenceStart: null, stepIndex: 0, stepLabel: null, nextDueAt: null } });
+      else { const q = sequences.find(x => x.id === v); if (q) await enrol([lead.id], q); }
+    } catch (e: any) { toast.error(e.message); }
+  }
+
+  if (err) return <div className="p-6 text-sm text-destructive">{err} <Link href="/prospecting" className="underline">Back to accounts</Link></div>;
+  if (!lead) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>;
+  const seq = sequences.find(x => x.id === lead.sequenceId);
+  const action = currentAction(seq, lead);
+  const ctx: Ctx = { lead, setField, setFollowUp, enrich, del };
+
+  function startDrag(e: React.PointerEvent) {
+    const sx = e.clientX, sw = railW; const mv = (m: PointerEvent) => setRailW(Math.max(260, Math.min(640, sw + sx - m.clientX)));
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  }
+
+  return (
+    <div className="flex flex-col gap-3 p-3 lg:flex-row" style={{ ["--rw" as any]: `${railW}px` }}>
+      <div className="min-w-0 flex-1 space-y-3">
+        <header className="flex flex-wrap items-center gap-2">
+          <Link href={queue ? "/sequence" : "/prospecting"} aria-label="Back" className="text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" /></Link>
+          <div className="min-w-0"><h1 className="truncate text-lg font-semibold">{lead.ownerName || lead.company}</h1><div className="truncate text-xs text-muted-foreground">{lead.ownerName ? lead.company : ""}{lead.state ? ` · ${lead.city ? lead.city + ", " : ""}${lead.state}` : ""}</div></div>
+          <StagePill stage={lead.stage} />
+          {lead.followUpAt && <span title={`Follow-up ${new Date(lead.followUpAt).toLocaleString()}`} className="inline-flex items-center gap-1 text-xs text-primary"><Bell className="size-3" />{new Date(lead.followUpAt).toLocaleDateString()}</span>}
+          {lt && <Badge variant={lt.warn ? "destructive" : "outline"}>{lt.text} {lt.code}</Badge>}
+          {queue && ids.length > 0 && <div className="ml-auto flex items-center gap-1 text-xs"><Button size="icon-sm" variant="outline" aria-label="Previous" disabled={!prevId} onClick={() => prevId && goto(prevId)}><ChevronLeft /></Button><span>{idx >= 0 ? idx + 1 : "-"} of {ids.length}</span><Button size="icon-sm" variant="outline" aria-label="Next" disabled={!nextId} onClick={() => nextId && goto(nextId)}><ChevronRight /></Button></div>}
+          <Button size="icon-sm" variant="ghost" className={queue ? "" : "ml-auto"} aria-label="Toggle activity panel" onClick={() => setRailOpen(o => !o)}>{railOpen ? <PanelRightClose /> : <PanelRightOpen />}</Button>
+        </header>
+        {lt?.warn && <div role="alert" className="flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-2 text-sm text-destructive"><AlertTriangle className="size-4" />It is {lt.text} {lt.code} for this lead (outside 8am-7pm). Consider calling later.</div>}
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2">
+          <Button size="sm" variant="outline" onClick={skip} disabled={!seq}><SkipForward />Skip</Button>
+          <Button size="sm" variant="outline" onClick={() => setPanel(panel === "call" ? "" : "call")}>Log</Button>
+          <Button size="sm" onClick={dial}><Phone />Dial</Button>
+          <Button size="sm" variant="outline" onClick={() => setPanel(panel === "email" ? "" : "email")}>Email</Button>
+          <Button size="sm" variant="outline" onClick={enrich}><Sparkles />Enrich</Button>
+          <SelectField label="Sequence" className="ml-auto" value={lead.sequenceId ?? ""} onChange={seqChange} options={[{ value: "", label: "No sequence" }, ...sequences.map(q => ({ value: q.id, label: q.name }))]} />
+          {lead.equipment[0] && <Badge variant="secondary">{EQUIP_LABEL[lead.equipment[0]] ?? lead.equipment[0]}</Badge>}
+          {lead.stepLabel && <span className="text-xs text-muted-foreground">{lead.stepLabel}</span>}
+        </div>
+        {panel === "call" && <CallPanel key={lead.id + "c"} lead={lead} talk={action?.kind === "call" && seq?.showTalkTrack !== false ? action.talkTrack : undefined} queue={queue} advance={advance} onFollowUp={() => document.getElementById("record-tabs")?.scrollIntoView()} onSetFollowUp={setFollowUp} onDone={() => setPanel("")} />}
+        {panel === "email" && <EmailPanel key={lead.id + "e"} lead={lead} templates={templates} defaultTpl={action?.kind === "email" ? action.templateId ?? undefined : undefined} userName={s.userName} company={s.company} signature={s.signature} queue={queue} advance={advance} onDone={() => setPanel("")} />}
+        <div id="record-tabs" className="rounded-md border border-border bg-card p-3"><Tabs c={ctx} /></div>
+      </div>
+      {railOpen && (
+        <>
+          <div onPointerDown={startDrag} role="separator" aria-orientation="vertical" className="hidden w-1 cursor-col-resize rounded bg-border hover:bg-primary lg:block" />
+          <aside className="w-full shrink-0 lg:w-[var(--rw)]" aria-label="Activity"><Rail lead={lead} /></aside>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone }: { lead: Lead; talk?: string; queue: boolean; advance: () => Promise<void>; onFollowUp: () => void; onSetFollowUp: (d: any) => Promise<void>; onDone: () => void }) {
+  const [disp, setDisp] = useState(""); const [note, setNote] = useState(""); const [showTalk, setShowTalk] = useState(true); const [busy, setBusy] = useState(false);
+  const [fu, setFu] = useState<null | { date: string; time: string; priority: string }>(null);
+  async function save(next: boolean) {
+    if (!disp) return toast.error("Pick a disposition");
+    setBusy(true);
+    try {
+      await logCall(lead, { disposition: disp, note });
+      toast.success("Call logged");
+      if (disp === "callback" && !fu) { setFu({ date: new Date(Date.now() + 864e5).toISOString().slice(0, 10), time: "09:00", priority: "med" }); setBusy(false); return; }
+      if (next) await advance(); else onDone();
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  }
+  async function saveFu(next: boolean) {
+    if (fu) await onSetFollowUp({ ...fu, remind: false });
+    setFu(null); if (next && queue) await advance(); else onDone();
+  }
+  return (
+    <div className="space-y-2 rounded-md border border-border bg-card p-3">
+      <div className="flex flex-wrap gap-1">{QUICK.map(c => <Button key={c} size="xs" variant={disp === c ? "secondary" : "outline"} aria-pressed={disp === c} onClick={() => setDisp(c)}>{DISPOSITIONS.find(d => d.code === c)?.label}</Button>)}
+        <SelectField label="Disposition" value={disp} onChange={setDisp} options={[{ value: "", label: "Disposition..." }, ...DISPOSITIONS.map(d => ({ value: d.code, label: d.label }))]} /></div>
+      {talk && <div><Button size="xs" variant="link" className="px-0" onClick={() => setShowTalk(v => !v)}>{showTalk ? "Hide" : "Show"} talk track</Button>{showTalk && <div className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 text-sm">{talk}</div>}</div>}
+      <Textarea aria-label="Call note" className="min-h-16" placeholder="Note" value={note} onChange={e => setNote(e.target.value)} />
+      {fu ? (
+        <div className="space-y-2 rounded-md border border-primary p-2"><div className="text-xs font-semibold">Set a follow-up for the callback</div>
+          <div className="flex flex-wrap gap-2"><Input aria-label="Follow-up date" type="date" className="w-auto" value={fu.date} onChange={e => setFu({ ...fu, date: e.target.value })} /><Input aria-label="Follow-up time" type="time" className="w-auto" value={fu.time} onChange={e => setFu({ ...fu, time: e.target.value })} />
+            <SelectField label="Priority" value={fu.priority} onChange={v => setFu({ ...fu, priority: v })} options={[{ value: "high", label: "High" }, { value: "med", label: "Med" }, { value: "low", label: "Low" }]} /></div>
+          <div className="flex gap-2"><Button size="sm" onClick={() => saveFu(true)}>{queue ? "Set & next" : "Set follow-up"}</Button><Button size="sm" variant="ghost" onClick={() => { setFu(null); onDone(); }}>Skip</Button></div></div>
+      ) : (
+        <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => save(false)}>Save call</Button>{queue && <Button size="sm" variant="secondary" disabled={busy} onClick={() => save(true)}>Save &amp; next</Button>}
+          {queue && <Button size="sm" variant="ghost" onClick={advance}>Skip</Button>}</div>
+      )}
+    </div>
+  );
+}
+
+function EmailPanel({ lead, templates, defaultTpl, userName, company, signature, queue, advance, onDone }: { lead: Lead; templates: { id: string; name: string; subject: string; body: string; isDefault?: boolean }[]; defaultTpl?: string; userName: string; company: string; signature: string; queue: boolean; advance: () => Promise<void>; onDone: () => void }) {
+  const render = (id: string) => { const t = templates.find(x => x.id === id); return t ? { subject: renderTemplate(t.subject, lead, userName, company), body: renderTemplate(t.body, lead, userName, company) } : { subject: "", body: "" }; };
+  const init = defaultTpl ?? templates.find(t => t.isDefault)?.id ?? templates[0]?.id ?? "";
+  const [tpl, setTpl] = useState(init); const [to, setTo] = useState(lead.email ?? ""); const [f, setF] = useState(() => render(init)); const [busy, setBusy] = useState(false);
+  const pick = (id: string) => { setTpl(id); setF(render(id)); };
+  async function send(next: boolean) {
+    if (!to.trim()) return toast.error("Recipient required");
+    setBusy(true);
+    try {
+      const text = signature.trim() ? `${f.body}\n-- \n${signature}` : f.body;
+      await sendLeadEmail(lead, { to: to.trim(), subject: f.subject, text });
+      toast.success("Email sent");
+      if (next && queue) await advance(); else onDone();
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <div className="space-y-2 rounded-md border border-border bg-card p-3">
+      <SelectField label="Template" className="w-full" value={tpl} onChange={pick} options={templates.map(t => ({ value: t.id, label: t.name }))} />
+      <Input aria-label="To" value={to} onChange={e => setTo(e.target.value)} placeholder="To" />
+      <Input aria-label="Subject" value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="Subject" />
+      <Textarea aria-label="Body" className="min-h-40" value={f.body} onChange={e => setF({ ...f, body: e.target.value })} />
+      {signature.trim() && <pre className="whitespace-pre-wrap text-xs text-muted-foreground">{`-- \n${signature}`}</pre>}
+      <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => send(false)}>{busy ? "Sending..." : "Send"}</Button>{queue && <Button size="sm" variant="secondary" disabled={busy} onClick={() => send(true)}>Send &amp; next</Button>}{queue && <Button size="sm" variant="ghost" onClick={advance}>Skip</Button>}</div>
+    </div>
+  );
+}
