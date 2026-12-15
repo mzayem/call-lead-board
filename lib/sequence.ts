@@ -1,5 +1,6 @@
 import type { Lead, Sequence } from "./types";
-import { STATE_NAMES } from "./constants";
+import { STATE_NAMES, EQUIP_LABEL } from "./constants";
+import { getStore } from "./store";
 
 export type Action = { stepIdx: number; day: number; kind: "call"|"email"|"text"; label: string; templateId?: string|null; talkTrack?: string; smsBody?: string; breakup?: boolean };
 
@@ -50,12 +51,26 @@ export const currentAction = (seq: Sequence | undefined, lead: Pick<Lead, "stepI
 export const isDueToday = (l: Pick<Lead, "nextDueAt">) => !!l.nextDueAt && new Date(l.nextDueAt) <= endOfDay(new Date());
 export const sequenceSummary = (seq: Sequence) => { const a = flatten(seq); const days = Math.max(0, ...seq.steps.map(s => s.day)); return `${a.filter(x => x.kind === "call").length} calls, ${a.filter(x => x.kind === "email").length} emails over ${days} days`; };
 
-export function renderTemplate(t: string, lead: Partial<Lead>, dispatcher: string, company = "") {
-  const first = (lead.ownerName || "").trim().split(/\s+/)[0] || "there";
+const monthsSince = (d?: string | null) => { if (!d) return null; const t = new Date(d); return isNaN(+t) ? null : Math.max(0, (Date.now() - +t) / (30.44 * 864e5)); };
+const FALLBACK_COMPANY = "Techstersol Logistics";
+
+/** Merge fields: name first owner company state where mc dot trucks trucksText dispatcher dispatcherCompany myPhone equipment equipmentLine city owner authorityAge leadType phone email. */
+export function renderTemplate(t: string, lead: Partial<Lead>, dispatcher: string, company = "", myPhone?: string) {
+  const first = (lead.ownerName || "").trim().split(/\s+/).find(w => w.replace(/\W/g, "").length > 1) || "there";
+  let cb = myPhone;
+  if (cb == null) { try { cb = typeof window !== "undefined" ? getStore("settings").callbackPhone : ""; } catch { cb = ""; } }
+  const n = lead.trucks;
+  const trucksText = n != null && n > 0 ? `${n} truck${n === 1 ? "" : "s"}` : "your own authority";
+  const eq = (lead.equipment ?? []).map(e => (EQUIP_LABEL[e] ?? e).toLowerCase());
+  const equipment = eq.length > 1 ? `${eq.slice(0, -1).join(", ")} and ${eq[eq.length - 1]}` : eq[0] ?? "";
+  const mo = monthsSince(lead.authorityDate);
+  const authorityAge = mo == null ? "" : mo <= 6 ? "a new MC" : mo <= 18 ? "a young MC" : mo < 36 ? "an MC a couple of years old" : "an established MC";
   const map: Record<string, string> = {
-    name: lead.ownerName || lead.company || "", first, email: lead.email || "", phone: lead.phone || "", company: lead.company || "",
-    state: lead.state || "", where: lead.state ? ` in ${STATE_NAMES[lead.state] ?? lead.state}` : "", mc: lead.mcNumber || "", dot: lead.dotNumber || "",
-    trucks: String(lead.trucks ?? ""), dispatcher,
+    name: lead.ownerName || lead.company || "", first, owner: lead.ownerName || "", email: lead.email || "", phone: lead.phone || "", company: lead.company || "",
+    state: lead.state || "", city: lead.city || "", where: lead.state ? ` in ${STATE_NAMES[lead.state] ?? lead.state}` : "", mc: lead.mcNumber || "", dot: lead.dotNumber || "",
+    trucks: String(lead.trucks ?? ""), trucksText, dispatcher: (dispatcher || "").trim().split(/\s+/)[0] || "", dispatcherCompany: company || FALLBACK_COMPANY,
+    myPhone: cb || "", equipment, equipmentLine: equipment ? ` I see you run ${equipment}, which we dispatch every day.` : "",
+    authorityAge, leadType: lead.leadType || "",
   };
-  return t.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => (k === "dispatcherCompany" ? company : map[k] ?? ""));
+  return t.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => map[k] ?? "");
 }

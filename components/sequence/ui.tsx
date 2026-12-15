@@ -46,7 +46,7 @@ export function insertAt(el: HTMLInputElement | HTMLTextAreaElement | null, valu
   requestAnimationFrame(() => { el.focus(); const p = s + text.length; el.setSelectionRange(p, p); });
 }
 
-export const MERGE_FIELDS = ["name", "first", "email", "phone", "company", "state", "where", "mc", "dot", "trucks", "dispatcher"];
+export const MERGE_FIELDS = ["name", "first", "email", "phone", "company", "state", "where", "mc", "dot", "trucks", "dispatcher", "trucksText", "myPhone", "equipment", "equipmentLine", "city", "owner", "authorityAge", "leadType", "dispatcherCompany"];
 export const SAMPLE_LEAD: Partial<Lead> = { ownerName: "Mike Johnson", company: "Johnson Hauling LLC", email: "mike@example.com", phone: "5551234567", state: "OH", mcNumber: "123456", dotNumber: "1234567", trucks: 3 };
 
 export const isEmail = (s?: string | null) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
