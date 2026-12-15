@@ -76,6 +76,7 @@ export function Sidebar() {
         <Link href="/settings" title={collapsed ? "Settings" : undefined} className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-sidebar-accent", path.startsWith("/settings") && "bg-sidebar-accent")}>
           <Cog className="size-4.5 shrink-0" />{!collapsed && <span>Settings</span>}
         </Link>
+        <ThemeToggle collapsed={collapsed} />
         <AccountMenu collapsed={collapsed} />
       </div>
     </aside>
@@ -136,6 +137,17 @@ function NotificationsPopover({ collapsed }: { collapsed: boolean }) {
         </ul>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function ThemeToggle({ collapsed }: { collapsed: boolean }) {
+  const [s, setS] = useSettings();
+  const light = s.theme === "cream";
+  return (
+    <button type="button" className={rowBtn} title={light ? "Switch to dark mode" : "Switch to light mode"} aria-label="Toggle theme" onClick={() => setS(p => ({ ...p, theme: light ? "dark" : "cream" }))}>
+      {light ? <Moon className="size-4.5 shrink-0" /> : <Sun className="size-4.5 shrink-0" />}
+      {!collapsed && <span className="truncate">{light ? "Dark mode" : "Light mode"}</span>}
+    </button>
   );
 }
 
