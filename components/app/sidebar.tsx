@@ -130,7 +130,7 @@ function NotificationsPopover({ collapsed }: { collapsed: boolean }) {
             return (
               <li key={l.id}><Link href={`/prospecting/${l.id}`} className="block rounded-md p-2 hover:bg-muted">
                 <div className="truncate font-medium">{l.company}</div>
-                <div className={cn("text-xs", late ? "text-destructive" : "text-muted-foreground")}>{late ? "Overdue · " : ""}{new Date(l.followUpAt!).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>
+                <div className={cn("text-xs", late ? "text-destructive" : "text-muted-foreground")}>{late ? "Overdue · " : ""}{new Date(l.followUpAt!).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}</div>
               </Link></li>
             );
           })}

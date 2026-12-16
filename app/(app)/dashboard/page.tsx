@@ -150,7 +150,7 @@ export default function DashboardPage() {
           {!fups.length ? <div className="text-sm text-muted-foreground">No follow-ups scheduled</div> : <ul className="space-y-1 text-sm">
             {fups.map(l => { const od = l.followUpAt && new Date(l.followUpAt) < new Date(); return (
               <li key={l.id} className="flex justify-between gap-2"><Link href={`/prospecting/${l.id}`} className="truncate hover:underline">{l.company}</Link>
-                <span className={od ? "text-destructive" : "text-muted-foreground"}>{l.followUpAt ? new Date(l.followUpAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""}</span></li>); })}
+                <span className={od ? "text-destructive" : "text-muted-foreground"}>{l.followUpAt ? new Date(l.followUpAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : ""}</span></li>); })}
           </ul>}
         </div>}
       </div>
@@ -167,7 +167,7 @@ export default function DashboardPage() {
             {["Date", "Time", "Name", "Account", "Dial", "Connected", "Disposition", "Opp", "Email"].map(h => <TableHead key={h} className="h-auto px-2 py-1 font-medium">{h}</TableHead>)}</TableRow></TableHeader>
           <TableBody>
             {detail.slice(pg * 50, pg * 50 + 50).map(a => <TableRow key={a.id}>
-              <TableCell className="px-2 py-1">{dt(a).toLocaleDateString()}</TableCell><TableCell className="px-2 py-1">{dt(a).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</TableCell>
+              <TableCell className="px-2 py-1">{dt(a).toLocaleDateString()}</TableCell><TableCell className="px-2 py-1">{dt(a).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })}</TableCell>
               <TableCell className="px-2 py-1">{a.lead?.ownerName || "-"}</TableCell>
               <TableCell className="px-2 py-1"><Link href={`/prospecting/${a.leadId}`} className="text-primary hover:underline">{a.lead?.company || "Account"}</Link></TableCell>
               <TableCell className="px-2 py-1">{a.type === "call" ? "✓" : ""}</TableCell><TableCell className="px-2 py-1">{a.type === "call" && a.connected ? "✓" : ""}</TableCell>

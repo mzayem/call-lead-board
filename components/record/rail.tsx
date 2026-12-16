@@ -89,7 +89,7 @@ export function Rail({ lead }: { lead: Lead }) {
                 {isOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                 <span className="font-medium capitalize">{a.type}</span>
                 {a.disposition && <span className="text-muted-foreground">· {DISP_LABEL[a.disposition] ?? a.disposition}</span>}
-                <span className="ml-auto text-muted-foreground">{new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                <span className="ml-auto text-muted-foreground">{new Date(a.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}</span>
               </Button>
               {isOpen && (
                 <div className="space-y-1 border-t border-border p-2">

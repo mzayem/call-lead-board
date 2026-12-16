@@ -30,7 +30,7 @@ function useLocalTime(lead: Lead | null) {
   const zone = TZ_IANA[code ?? ""]; if (!zone) return null;
   const now = new Date();
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", hour12: false }).format(now)) % 24;
-  return { code, text: new Intl.DateTimeFormat([], { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(now), warn: hour < 8 || hour >= 19 };
+  return { code, text: new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true }).format(now), warn: hour < 8 || hour >= 19 };
 }
 
 export default function LeadRecord({ id }: { id: string }) {
