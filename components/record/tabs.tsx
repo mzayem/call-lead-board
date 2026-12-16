@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Check } from "lucide-react";
 import type { Lead, LeadExtras } from "@/lib/types";
 import { api, logActivity, patchLead } from "@/lib/client";
 import { setStore, useSettings, useStore } from "@/lib/store";
@@ -68,7 +69,7 @@ function Profile({ c }: { c: Ctx }) {
       <L t="Industry / cargo (comma separated)"><Inline label="Cargo" value={lead.cargo.join(", ")} onSave={v => c.setField("cargo", v.split(",").map(x => x.trim()).filter(Boolean))} /></L>
       <div>
         <div className="mb-1 text-xs text-muted-foreground">Trailer types</div>
-        <div className="flex flex-wrap gap-1">{EQUIPMENT.map(e => { const on = lead.equipment.includes(e); return <Button key={e} size="xs" variant={on ? "secondary" : "outline"} aria-pressed={on} onClick={() => c.setField("equipment", on ? lead.equipment.filter(x => x !== e) : [...lead.equipment, e])}>{EQUIP_LABEL[e]}</Button>; })}</div>
+        <div className="flex flex-wrap gap-1">{EQUIPMENT.map(e => { const on = lead.equipment.includes(e); return <Button key={e} size="xs" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => c.setField("equipment", on ? lead.equipment.filter(x => x !== e) : [...lead.equipment, e])}>{on && <Check />}{EQUIP_LABEL[e]}</Button>; })}</div>
       </div>
       <div>
         <div className="mb-1 text-xs text-muted-foreground">Tags</div>
