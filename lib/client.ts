@@ -69,7 +69,7 @@ export async function enrol(ids: string[], seq: Sequence, start = new Date()) {
 }
 export function dialUrl(phone: string) {
   const s = getStore("settings");
-  if (s.dialer === "gvoice") return `https://voice.google.com/u/0/calls?a=nc,%2B1${phone}`;
+  if (s.dialer === "gvoice") return `https://voice.google.com/u/2/calls?a=nc,%2B1${phone}`;
   if (s.dialer === "custom") return s.dialerTemplate.replace("{phone}", phone);
   return `tel:+1${phone}`;
 }
