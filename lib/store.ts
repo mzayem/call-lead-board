@@ -1,6 +1,6 @@
 "use client";
 import { useSyncExternalStore, useCallback } from "react";
-import type { Settings, Sequence, EmailTemplate, SavedFilter, Lane, LoadOffer, LeadExtras, Chatter, HistoryEntry } from "./types";
+import type { Settings, Sequence, EmailTemplate, SavedFilter, Lane, LoadOffer, LeadExtras, Chatter, HistoryEntry, SmtpConfig } from "./types";
 import { BUILTIN_TEMPLATES, PRESET_SEQUENCES } from "./presets";
 
 const NS = "dd:";
@@ -19,6 +19,8 @@ export const DEFAULTS = {
     spotRates: { van: null, reefer: null, flatbed: null }, manualDiesel: null, loadsPerTruck: {},
     callbackPhone: "+1 (602) 529-1924", hiddenCards: [], sidebarCollapsed: false,
   } as Settings,
+  // Own key so the password stays out of exportAll/importAll.
+  smtp: { host: "", port: 465, secure: true, user: "", pass: "", from: "" } as SmtpConfig,
   sequences: PRESET_SEQUENCES as Sequence[],
   templates: BUILTIN_TEMPLATES as EmailTemplate[],
   chatter: [] as Chatter[],
@@ -73,9 +75,11 @@ export function useStore<K extends StoreKey>(k: K): [V<K>, (v: V<K> | ((p: V<K>)
   return [val, set];
 }
 export const useSettings = () => useStore("settings");
+export const smtpReady = (c: SmtpConfig) => !!(c.host.trim() && c.user.trim() && c.pass);
+export const smtpFrom = (c: SmtpConfig) => c.from.trim() || c.user.trim();
 
-export function exportAll() { const o: Record<string, unknown> = {}; for (const k of Object.keys(DEFAULTS) as StoreKey[]) o[k] = read(k); return o; }
-export function importAll(o: Record<string, unknown>) { for (const k of Object.keys(DEFAULTS) as StoreKey[]) if (k in o) { try { localStorage.setItem(NS + k, JSON.stringify(o[k])); } catch {} } emit(); }
+export function exportAll() { const o: Record<string, unknown> = {}; for (const k of Object.keys(DEFAULTS) as StoreKey[]) if (k !== "smtp") o[k] = read(k); return o; }
+export function importAll(o: Record<string, unknown>) { for (const k of Object.keys(DEFAULTS) as StoreKey[]) if (k !== "smtp" && k in o) { try { localStorage.setItem(NS + k, JSON.stringify(o[k])); } catch {} } emit(); }
 export function clearAll() { for (const k of Object.keys(DEFAULTS)) localStorage.removeItem(NS + k); cache.clear(); emit(); }
 export function usageKB() { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith(NS)) n += (k.length + (localStorage.getItem(k)?.length ?? 0)) * 2; } return Math.round(n / 1024); }
 

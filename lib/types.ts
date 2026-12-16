@@ -34,7 +34,8 @@ export type Settings = {
   loadsPerTruck: Record<string, number>;
   callbackPhone: string; hiddenCards: string[]; sidebarCollapsed: boolean;
 };
-export type SavedFilter = { name: string; scope: string; query: string };
+export type SmtpConfig = { host: string; port: number; secure: boolean; user: string; pass: string; from: string };
+export type SavedFilter ={ name: string; scope: string; query: string };
 export type Lane = { id: string; from: string; to: string; equipment: string };
 export type LoadOffer = Record<string, unknown> & { id: string; status: "new"|"accepted"|"passed"; createdAt: string };
 export type LeadExtras = {

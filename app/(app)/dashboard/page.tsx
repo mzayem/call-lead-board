@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { api, toQuery } from "@/lib/client";
-import { onChanged, useSettings, useStore } from "@/lib/store";
+import { onChanged, useSettings, useStore, smtpReady, smtpFrom } from "@/lib/store";
 import { DISP_LABEL } from "@/lib/constants";
 import type { Activity, Lead } from "@/lib/types";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -33,7 +33,7 @@ export default function DashboardPage() {
   const [rows, setRows] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [mail, setMail] = useState<{ configured: boolean; from?: string } | null>(null);
+  const [smtp] = useStore("smtp");
   const [fups, setFups] = useState<Lead[]>([]);
   const [edit, setEdit] = useState(false);
   const [pg, setPg] = useState(0);
@@ -56,7 +56,6 @@ export default function DashboardPage() {
   }, [range, cf, ct]);
   const loadSide = useCallback(async () => {
     api<Stats>("/api/leads/stats").then(setStats).catch(() => {});
-    api<{ configured: boolean; from?: string }>("/api/email/test").then(setMail).catch(() => {});
     api<{ rows: Lead[] }>(`/api/leads?${toQuery({ followUp: "has", sort: "followUpAt", dir: "asc", per: 5 })}`).then(r => setFups(r.rows)).catch(() => {});
   }, []);
   useEffect(() => { setLoading(true); setPg(0); load(); }, [load]);
@@ -143,7 +142,7 @@ export default function DashboardPage() {
         </div>}
         {show("email") && <div className={card}>
           <h2 className="mb-2 font-medium">Email account</h2>
-          <div className="text-sm">{mail ? (mail.configured ? <>Sending as <b>{mail.from}</b></> : <span className="text-muted-foreground">SMTP not configured</span>) : "…"}</div>
+          <div className="text-sm">{smtpReady(smtp) ? <>Sending as <b>{smtpFrom(smtp)}</b></> : <Link href="/settings#sec-mail" className="text-muted-foreground underline">SMTP not set up</Link>}</div>
           <div className="mt-2 text-sm text-muted-foreground">{k.emails} emails sent ({rangeLabel.toLowerCase()})</div>
         </div>}
         {show("followups") && <div className={card}>

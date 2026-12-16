@@ -1,27 +1,32 @@
 import nodemailer from "nodemailer";
+import type { SmtpConfig } from "./types";
 
-export const mailConfigured = () => !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
-export const mailFrom = () => process.env.SMTP_FROM || process.env.SMTP_USER || "";
+/** Server env SMTP. Only for mail sent with no browser open (follow-up cron, public offer replies). */
+const envSmtp = (): SmtpConfig | null => parseSmtp({
+  host: process.env.SMTP_HOST, user: process.env.SMTP_USER, pass: process.env.SMTP_PASS, from: process.env.SMTP_FROM,
+  port: Number(process.env.SMTP_PORT || 465), secure: String(process.env.SMTP_SECURE ?? "true").toLowerCase() === "true",
+});
+export const mailConfigured = () => !!envSmtp();
 
-let cached: ReturnType<typeof nodemailer.createTransport> | null = null;
-export function transport() {
-  if (!mailConfigured()) throw new Error("SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
-  if (!cached) {
-    cached = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT || 465),
-      secure: String(process.env.SMTP_SECURE ?? "true").toLowerCase() === "true",
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    });
-  }
-  return cached;
+/** Validate SMTP settings. Returns null if incomplete or not allowed. */
+export function parseSmtp(v: unknown): SmtpConfig | null {
+  const c = (v ?? {}) as Partial<Record<keyof SmtpConfig, unknown>>;
+  const str = (x: unknown) => (typeof x === "string" && x.length <= 512 && !/[\r\n]/.test(x) ? x : "");
+  const host = str(c.host).trim(), user = str(c.user).trim(), pass = str(c.pass), port = Number(c.port);
+  // Mail ports only, so a user-supplied host can't be used to probe other services.
+  if (!host || !user || !pass || ![25, 465, 587, 2525].includes(port)) return null;
+  return { host, port, secure: c.secure === true, user, pass, from: str(c.from).trim() || user };
 }
 
-export async function sendMail(o: { to: string; subject: string; text: string; html?: string; replyTo?: string }) {
-  const from = mailFrom();
-  const unsub = (from.match(/<([^>]+)>/)?.[1] ?? from).trim();
-  return transport().sendMail({
-    from, to: o.to, subject: o.subject, text: o.text, html: o.html, replyTo: o.replyTo,
+export function transport(c: SmtpConfig) {
+  return nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass } });
+}
+
+export async function sendMail(o: { to: string; subject: string; text: string; html?: string; replyTo?: string }, smtp = envSmtp()) {
+  if (!smtp) throw new Error("SMTP is not configured");
+  const unsub = (smtp.from.match(/<([^>]+)>/)?.[1] ?? smtp.from).trim();
+  return transport(smtp).sendMail({
+    from: smtp.from, to: o.to, subject: o.subject, text: o.text, html: o.html, replyTo: o.replyTo,
     headers: { "List-Unsubscribe": `<mailto:${unsub}?subject=unsubscribe>` },
   });
 }

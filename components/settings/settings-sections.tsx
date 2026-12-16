@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useSettings, exportAll, importAll, clearAll, usageKB, useStore } from "@/lib/store";
+import { useSettings, exportAll, importAll, clearAll, usageKB, useStore, smtpReady, smtpFrom } from "@/lib/store";
 import { api, emailsSentToday } from "@/lib/client";
 import { STATE_NAMES, TZ_IANA } from "@/lib/constants";
 import { SelectField } from "@/components/app/select-field";
@@ -55,11 +55,13 @@ export function DialerSection() {
 }
 export function MailSection() {
   const [s, up] = useUp();
-  const [st, setSt] = useState<{ configured?: boolean; from?: string } | null>(null);
+  const [smtp, setSmtp] = useStore("smtp");
+  const set = (p: Partial<typeof smtp>) => setSmtp(c => ({ ...c, ...p }));
+  const ready = smtpReady(smtp);
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(0);
-  useEffect(() => { api("/api/email/test").then(setSt).catch(() => setSt({ configured: false })); setSent(emailsSentToday()); }, []);
+  useEffect(() => { setSent(emailsSentToday()); }, []);
   async function test(withTo: boolean) {
     setBusy(true);
     try {
@@ -70,11 +72,16 @@ export function MailSection() {
   }
   return <Section id="mail" title="Mail">
     <Row label="SMTP status">
-      <p className="text-sm">{st == null ? "Checking..." : st.configured ? <>Configured. From <b>{st.from}</b></> : <span className="text-destructive">Not configured. Email cannot be sent until SMTP is set up.</span>}</p>
-      {st && !st.configured && <p className="text-xs text-muted-foreground">Add <code>SMTP_HOST</code>, <code>SMTP_USER</code> and <code>SMTP_PASS</code> to your <code>.env</code> file (optional: <code>SMTP_PORT</code>, <code>SMTP_SECURE</code>, <code>SMTP_FROM</code>), then restart the server.</p>}
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => test(false)}>Test connection</Button>
+      <p className="text-sm">{ready ? <>Ready. From <b>{smtpFrom(smtp)}</b></> : <span className="text-destructive">Not set up. Enter host, username and password below.</span>}</p>
+      <p className="text-xs text-muted-foreground">Saved in this browser only, so set it up again on each device. The password is not encrypted, and is left out of exports.</p>
+      <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => test(false)}>Test connection</Button>
     </Row>
-    <Row label="Send test to" htmlFor="m-to"><div className="flex gap-2"><Input id="m-to" type="email" placeholder="you@example.com" value={to} onChange={e => setTo(e.target.value)} /><Button size="sm" disabled={busy || !to} onClick={() => test(true)}>Send</Button></div></Row>
+    <Row label="SMTP host" htmlFor="m-host"><Input id="m-host" placeholder="smtp.hostinger.com" value={smtp.host} onChange={e => set({ host: e.target.value })} /></Row>
+    <Row label="Port" hint="465 (SSL) or 587 (STARTTLS)"><Seg label="Port" value={String(smtp.port)} onChange={v => set({ port: Number(v), secure: v === "465" })} options={["465", "587", "2525", "25"].map(v => ({ v, l: v }))} /></Row>
+    <Row label="Username" htmlFor="m-user"><Input id="m-user" autoComplete="off" placeholder="you@yourdomain.com" value={smtp.user} onChange={e => set({ user: e.target.value })} /></Row>
+    <Row label="Password" htmlFor="m-pass"><Input id="m-pass" type="password" autoComplete="new-password" value={smtp.pass} onChange={e => set({ pass: e.target.value })} /></Row>
+    <Row label="From" hint="Optional. Defaults to the username" htmlFor="m-from"><Input id="m-from" placeholder="Your Name <you@yourdomain.com>" value={smtp.from} onChange={e => set({ from: e.target.value })} /></Row>
+    <Row label="Send test to" htmlFor="m-to"><div className="flex gap-2"><Input id="m-to" type="email" placeholder="you@example.com" value={to} onChange={e => setTo(e.target.value)} /><Button size="sm" disabled={busy || !to || !ready} onClick={() => test(true)}>Send</Button></div></Row>
     <Row label="Daily email cap" hint="Warm-up: ramp 10 to 50 per day over a few weeks" htmlFor="m-cap"><Input id="m-cap" type="number" className="w-28" value={s.dailyEmailCap} onChange={e => up("dailyEmailCap", num(e.target.value))} /><p className="text-xs text-muted-foreground">Sent today: {sent} / {s.dailyEmailCap}</p></Row>
     <Row label="Seconds between bulk sends" htmlFor="m-sp"><Input id="m-sp" type="number" className="w-28" value={s.sendSpacingSec} onChange={e => up("sendSpacingSec", num(e.target.value))} /></Row>
     <Row label="Signature" hint="Appended after a -- line" htmlFor="m-sig"><Textarea id="m-sig" rows={4} value={s.signature} onChange={e => up("signature", e.target.value)} /></Row>

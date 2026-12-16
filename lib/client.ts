@@ -6,7 +6,9 @@ import { isConnect } from "./constants";
 import { advancePatch, currentAction, enrolPatch } from "./sequence";
 
 export async function api<T = any>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
-  const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers || {}) }, body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body });
+  // SMTP settings live in this browser, so email requests carry them.
+  const json = url.startsWith("/api/email/") && init?.json !== undefined ? { ...(init.json as object), smtp: getStore("smtp") } : init?.json;
+  const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers || {}) }, body: json !== undefined ? JSON.stringify(json) : init?.body });
   if (r.redirected && /\/auth\//.test(r.url)) { if (typeof window !== "undefined") window.location.href = "/auth/sign-in"; throw new Error("Session expired, please sign in"); }
   const j = await r.json().catch(() => ({}));
   // Sending without SMTP set up: go to the Mail settings instead of only showing a toast.
