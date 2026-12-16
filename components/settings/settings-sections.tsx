@@ -70,7 +70,8 @@ export function MailSection() {
   }
   return <Section id="mail" title="Mail">
     <Row label="SMTP status">
-      <p className="text-sm">{st == null ? "Checking..." : st.configured ? <>Configured. From <b>{st.from}</b></> : <span className="text-destructive">Not configured (set SMTP env vars)</span>}</p>
+      <p className="text-sm">{st == null ? "Checking..." : st.configured ? <>Configured. From <b>{st.from}</b></> : <span className="text-destructive">Not configured. Email cannot be sent until SMTP is set up.</span>}</p>
+      {st && !st.configured && <p className="text-xs text-muted-foreground">Add <code>SMTP_HOST</code>, <code>SMTP_USER</code> and <code>SMTP_PASS</code> to your <code>.env</code> file (optional: <code>SMTP_PORT</code>, <code>SMTP_SECURE</code>, <code>SMTP_FROM</code>), then restart the server.</p>}
       <Button size="sm" variant="outline" disabled={busy} onClick={() => test(false)}>Test connection</Button>
     </Row>
     <Row label="Send test to" htmlFor="m-to"><div className="flex gap-2"><Input id="m-to" type="email" placeholder="you@example.com" value={to} onChange={e => setTo(e.target.value)} /><Button size="sm" disabled={busy || !to} onClick={() => test(true)}>Send</Button></div></Row>

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Home, Users, ListChecks, BellRing, Handshake, BadgeCheck, Search, Settings as Cog, PanelLeftClose, LogOut, Sun, Moon, UserCircle, Bell, Gauge } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { SCOPES } from "@/lib/constants";
 import { useSettings } from "@/lib/store";
@@ -160,8 +160,10 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
     <DropdownMenu>
       <DropdownMenuTrigger className={rowBtn} title="Account"><UserCircle className="size-4.5 shrink-0" />{!collapsed && <span className="truncate">{s.userName || "Account"}</span>}</DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="end" className="w-52">
-        <DropdownMenuLabel>{s.userName || "Account"}</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => setS(p => ({ ...p, theme: toCream ? "cream" : "dark" }))}>{toCream ? <Sun className="size-4" /> : <Moon className="size-4" />}{toCream ? "Cream theme" : "Dark theme"}</DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{s.userName || "Account"}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => setS(p => ({ ...p, theme: toCream ? "cream" : "dark" }))}>{toCream ? <Sun className="size-4" /> : <Moon className="size-4" />}{toCream ? "Cream theme" : "Dark theme"}</DropdownMenuItem>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={logout}><LogOut className="size-4" />Log out</DropdownMenuItem>
       </DropdownMenuContent>

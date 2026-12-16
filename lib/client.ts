@@ -9,6 +9,8 @@ export async function api<T = any>(url: string, init?: RequestInit & { json?: un
   const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers || {}) }, body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body });
   if (r.redirected && /\/auth\//.test(r.url)) { if (typeof window !== "undefined") window.location.href = "/auth/sign-in"; throw new Error("Session expired, please sign in"); }
   const j = await r.json().catch(() => ({}));
+  // Sending without SMTP set up: go to the Mail settings instead of only showing a toast.
+  if (url === "/api/email/send" && j.error === "SMTP is not configured" && typeof window !== "undefined") window.location.assign("/settings#sec-mail");
   if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
   return j as T;
 }
