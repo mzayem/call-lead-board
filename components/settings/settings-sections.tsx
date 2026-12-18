@@ -26,7 +26,7 @@ export function ProfileSection() {
     <Row label="Your name" hint="Used for {{dispatcher}} and 'Dialed by'" htmlFor="p-name"><Input id="p-name" value={s.userName} onChange={e => up("userName", e.target.value)} /></Row>
     <Row label="Company" htmlFor="p-co"><Input id="p-co" value={s.company} onChange={e => up("company", e.target.value)} /></Row>
     <Row label="Punch line" htmlFor="p-pl"><Input id="p-pl" value={s.punchLine} onChange={e => up("punchLine", e.target.value)} /></Row>
-    <Row label="Callback phone" hint="Used as {{myPhone}} in email templates" htmlFor="p-cb"><Input id="p-cb" inputMode="tel" placeholder="+1 (602) 529-1924" value={s.callbackPhone} onChange={e => up("callbackPhone", e.target.value)} /></Row>
+    <Row label="Callback phone" hint="Used as {{myPhone}} in email templates" htmlFor="p-cb"><Input id="p-cb" inputMode="tel" placeholder="(214) 506-0853" value={s.callbackPhone} onChange={e => up("callbackPhone", e.target.value)} /></Row>
     <Row label="Commission rate %" htmlFor="p-cr"><Input id="p-cr" type="number" className="w-28" value={s.commissionRate} onChange={e => up("commissionRate", num(e.target.value))} /></Row>
   </Section>;
 }

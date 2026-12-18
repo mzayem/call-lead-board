@@ -38,6 +38,12 @@ export function enrolPatch(seq: Sequence, startDate = new Date()) {
     addTags: [`${seq.name} · Seq. ${fmtTag(new Date())}`],
   };
 }
+/** Mark a lead done in its sequence without removing it: it stays enrolled, shows "Done" and is tagged. */
+export function donePatch(seq: Sequence) {
+  return { set: { stepIndex: flatten(seq).length, stepLabel: "Done", nextDueAt: null }, addTags: [`${seq.name} seq done`] };
+}
+/** Dispositions that end a sequence for that lead (marked done, never removed). */
+export const STOP_DISPOSITIONS = ["not_interested", "has_dispatcher", "bad_number", "dupe", "interested"];
 /** Patch for advancing one action. Never schedules into the past. */
 export function advancePatch(seq: Sequence, lead: Pick<Lead, "stepIndex" | "sequenceStart">) {
   const acts = flatten(seq); const idx = lead.stepIndex + 1; const next = acts[idx];

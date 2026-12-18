@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { api, toQuery } from "@/lib/client";
+import { api, toQuery, nextDueLead } from "@/lib/client";
 import { onChanged, useSettings, useStore, smtpReady, smtpFrom } from "@/lib/store";
 import { DISP_LABEL } from "@/lib/constants";
 import type { Activity, Lead } from "@/lib/types";
@@ -83,11 +83,11 @@ export default function DashboardPage() {
   };
   const run = async () => {
     const id = settings.activeSequenceId; if (!id) return toast.error("Choose a sequence first");
-    const end = new Date(); end.setHours(23, 59, 59, 999);
     try {
-      const r = await api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: id, dueBefore: end.toISOString(), sort: "nextDueAt", dir: "asc", per: 1 })}`);
-      if (!r.rows[0]) return toast.error("Nothing due today in this sequence");
-      router.push(`/prospecting/${r.rows[0].id}?queue=1`);
+      const n = await nextDueLead(id);
+      if (!n) return toast.error("Nothing due today in this sequence");
+      if (n.resumed) toast.success("Resuming where you left off");
+      router.push(`/prospecting/${n.id}?queue=1`);
     } catch (e) { toast.error((e as Error).message); }
   };
 

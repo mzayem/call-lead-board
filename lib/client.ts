@@ -3,7 +3,7 @@ import { toast } from "@/components/app/toast";
 import type { Lead, Activity, Sequence } from "./types";
 import { getStore, setStore, notifyChanged } from "./store";
 import { isConnect } from "./constants";
-import { advancePatch, currentAction, enrolPatch } from "./sequence";
+import { advancePatch, currentAction, donePatch, enrolPatch, endOfDay, startOfDay, STOP_DISPOSITIONS } from "./sequence";
 
 export async function api<T = any>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   // SMTP settings live in this browser, so email requests carry them.
@@ -32,7 +32,8 @@ export async function logCall(lead: Lead, opts: { disposition: string; note?: st
   const now = new Date();
   const set: Record<string, unknown> = { lastCallAt: now.toISOString(), lastDisposition: opts.disposition, lastActivityAt: now.toISOString(),
     status: connect ? "connected" : lead.status === "connected" ? "connected" : "attempted" };
-  const addTags = ["Contacted"];
+  const addTags = ["Contacted", "Called"];
+  if (opts.disposition === "interested") addTags.push("Interested");
   if (opts.note?.trim()) set.note = `${lead.note ? lead.note + "\n" : ""}${now.toLocaleDateString()}: ${opts.note.trim()}`;
   if (lead.stage === "prospect") {
     if (opts.disposition === "not_interested" || opts.disposition === "has_dispatcher") set.stage = "cool_off";
@@ -40,6 +41,7 @@ export async function logCall(lead: Lead, opts: { disposition: string; note?: st
   if (opts.disposition === "bad_number") set.stage = "disqualified";
   const seq = seqFor(lead.sequenceId);
   if (seq && currentAction(seq, lead)?.kind === "call") { const a = advancePatch(seq, lead); Object.assign(set, a.set); addTags.push(...a.addTags); }
+  if (seq && STOP_DISPOSITIONS.includes(opts.disposition)) { const d = donePatch(seq); Object.assign(set, d.set); addTags.push(...d.addTags); }
   await logActivity({ leadId: lead.id, type: "call", disposition: opts.disposition, connected: connect, note: opts.note, number: lead.phone ?? undefined });
   return patchLead(lead.id, { set, inc: { callCount: 1, connectCount: connect ? 1 : 0 }, addTags });
 }
@@ -49,6 +51,17 @@ export async function skipStep(lead: Lead) {
   await logActivity({ leadId: lead.id, type: "skip", note: lead.stepLabel ?? undefined });
   return patchLead(lead.id, { set: a.set, addTags: a.addTags });
 }
+/** True if you already called or emailed this lead today. */
+export const workedToday = (l: Pick<Lead, "lastCallAt" | "lastActivityAt">) => {
+  const t = startOfDay(new Date()).getTime();
+  return [l.lastCallAt, l.lastActivityAt].some(d => !!d && new Date(d).getTime() >= t);
+};
+/** Next lead to work in a sequence's due queue: the first due lead not yet called or emailed today (skips ones you did out of order). */
+export async function nextDueLead(seqId: string): Promise<{ id: string; resumed: boolean } | null> {
+  const r = await api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 150 })}`);
+  const open = r.rows.find(l => !workedToday(l));
+  return open ? { id: open.id, resumed: open.id !== r.rows[0].id } : null;
+}
 export function emailsSentToday() { const l = getStore("emailLog"); return l.day === new Date().toDateString() ? l.sent : 0; }
 /** Send a real email via SMTP and apply side effects. Throws if the daily cap is reached. */
 export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string; text: string }) {
@@ -57,7 +70,7 @@ export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string
   await api("/api/email/send", { method: "POST", json: { to: o.to, subject: o.subject, text: o.text } });
   setStore("emailLog", { day: new Date().toDateString(), sent: emailsSentToday() + 1 });
   const set: Record<string, unknown> = { lastActivityAt: new Date().toISOString() };
-  const addTags = ["Contacted"];
+  const addTags = ["Contacted", "Emailed"];
   const seq = seqFor(lead.sequenceId);
   if (seq && currentAction(seq, lead)?.kind === "email") { const a = advancePatch(seq, lead); Object.assign(set, a.set); addTags.push(...a.addTags); }
   await logActivity({ leadId: lead.id, type: "email", subject: o.subject, body: o.text });

@@ -17,7 +17,7 @@ export const DEFAULTS = {
       { label: "Google", url: "https://www.google.com/search?q={company}+trucking" },
     ],
     spotRates: { van: null, reefer: null, flatbed: null }, manualDiesel: null, loadsPerTruck: {},
-    callbackPhone: "+1 (602) 529-1924", hiddenCards: [], sidebarCollapsed: false,
+    callbackPhone: "(214) 506-0853", hiddenCards: [], sidebarCollapsed: false,
   } as Settings,
   // Own key so the password stays out of exportAll/importAll.
   smtp: { host: "", port: 465, secure: true, user: "", pass: "", from: "" } as SmtpConfig,

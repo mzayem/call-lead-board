@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useStore, useSettings, onChanged } from "@/lib/store";
-import { flatten, endOfDay, startOfDay, renderTemplate, enrolPatch } from "@/lib/sequence";
-import { api, toQuery, skipStep, sendLeadEmail, placeCall, emailsSentToday } from "@/lib/client";
+import { flatten, endOfDay, startOfDay, renderTemplate, enrolPatch, donePatch } from "@/lib/sequence";
+import { api, toQuery, patchLead, nextDueLead, skipStep, sendLeadEmail, placeCall, emailsSentToday } from "@/lib/client";
 import { EQUIPMENT, EQUIP_LABEL, STAGES, STAGE_LABEL, TZ_LIST } from "@/lib/constants";
 import type { Lead, Sequence, EmailTemplate } from "@/lib/types";
 import { toast } from "@/components/app/toast";
@@ -115,7 +116,7 @@ export function RunningTab() {
   const [rev, setRev] = React.useState(0);
   React.useEffect(() => onChanged(() => setRev(r => r + 1)), []);
 
-  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.step !== "due" ? f.step : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f]);
+  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.step !== "due" && f.step !== "all" ? f.step : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f]);
   React.useEffect(() => {
     if (!seqId) return; let alive = true; setLoading(true);
     api<{ rows: Lead[]; total: number }>(`/api/leads?${toQuery({ ...baseQ, sort: f.sort, dir: f.dir, page, per: PER })}`)
@@ -131,9 +132,16 @@ export function RunningTab() {
   const known = (id?: string | null) => !!id && seqs.some(s => s.id === id);
   const foreign = data.rows.some(l => l.sequenceId && !known(l.sequenceId));
 
+  // Hand the lead page this list so its previous/next arrows walk the rows you are looking at.
+  const go = (id: string, extra = "") => { stash(); router.push(`/prospecting/${id}?queue=1${extra}`); };
+  const stash = () => { try { sessionStorage.setItem("dd:queue", JSON.stringify({ ids: data.rows.map(r => r.id), at: Date.now() })); } catch { /* ignore */ } };
   const startDue = async () => {
-    try { const r = await api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 1 })}`);
-      if (r.rows[0]) router.push(`/prospecting/${r.rows[0].id}?queue=1`); else toast.success("Nothing due today"); } catch (e) { toast.error((e as Error).message); }
+    try {
+      const n = await nextDueLead(seqId);
+      if (!n) return toast.success("Nothing due today");
+      if (n.resumed) toast.success("Resuming where you left off");
+      router.push(`/prospecting/${n.id}?queue=1`);
+    } catch (e) { toast.error((e as Error).message); }
   };
   const clearDue = async () => {
     if (!(await confirmDialog(`Push ${dueCount} due leads to tomorrow?`))) return;
@@ -198,7 +206,7 @@ export function RunningTab() {
       )}
       <div className="flex flex-wrap gap-2">
         <Field label="Sequence"><Sel className="min-w-40" value={seqId} onChange={v => { setSettings(p => ({ ...p, activeSequenceId: v })); set({ step: "due" }); }} options={seqs.map(s => { const st = stats?.sequences.find(x => x.id === s.id); return { value: s.id, label: `${s.name} (${st?.enrolled ?? 0})` }; })} /></Field>
-        <Field label="Step"><Sel className="min-w-32" value={f.step} onChange={v => set({ step: v })} options={[{ value: "due", label: "Due today" }, ...stepOptions.map(l => ({ value: l, label: l }))]} /></Field>
+        <Field label="Step"><Sel className="min-w-32" value={f.step} onChange={v => set({ step: v })} options={[{ value: "due", label: "Due today" }, { value: "all", label: "All steps" }, { value: "Done", label: "Done" }, ...stepOptions.map(l => ({ value: l, label: l }))]} /></Field>
         <Field label="Equipment"><Sel className="min-w-32" value={f.eq} onChange={v => set({ eq: v })} options={[{ value: "", label: "Any" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>
         <Field label="Take out..."><Sel className="min-w-32" value={f.ex} onChange={v => set({ ex: v })} options={[{ value: "", label: "None" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>
         <Field label="Time zone"><Sel className="min-w-32" value={f.tz} onChange={v => set({ tz: v })} options={[{ value: "", label: "All" }, ...TZ_LIST.map(z => ({ value: z, label: `${z} · ${localTime(z)}` }))]} /></Field>
@@ -210,7 +218,7 @@ export function RunningTab() {
           <TableHeader className="bg-muted/50 text-xs uppercase"><TableRow>
             <TableHead><Checkbox aria-label="Select all" checked={allSel} onCheckedChange={v => setSel(v ? new Set(data.rows.map(r => r.id)) : new Set())} /></TableHead>
             <TableHead>#</TableHead><TableHead>Carrier</TableHead><TableHead>Tags</TableHead><TableHead>Contact</TableHead>
-            <TableHead className="cursor-pointer" onClick={() => sortBy("timezone")}>Time zone</TableHead><TableHead className="cursor-pointer" onClick={() => sortBy("nextDueAt")}>Outreach</TableHead><TableHead>Stage</TableHead><TableHead>Order</TableHead><TableHead>Resources</TableHead></TableRow></TableHeader>
+            <TableHead className="cursor-pointer" onClick={() => sortBy("timezone")}>Time zone</TableHead><TableHead className="cursor-pointer" onClick={() => sortBy("nextDueAt")}>Outreach</TableHead><TableHead>Stage</TableHead><TableHead>Progress</TableHead><TableHead>Resources</TableHead></TableRow></TableHeader>
           <TableBody>
             {data.rows.map((l, i) => {
               const ls = seqs.find(s => s.id === l.sequenceId); const acts = ls ? flatten(ls) : []; const a = acts[l.stepIndex];
@@ -219,7 +227,7 @@ export function RunningTab() {
                 <TableRow key={l.id}>
                   <TableCell><Checkbox aria-label={`Select ${l.company}`} checked={sel.has(l.id)} onCheckedChange={v => setSel(p => { const n = new Set(p); v ? n.add(l.id) : n.delete(l.id); return n; })} /></TableCell>
                   <TableCell className="text-muted-foreground">{(page - 1) * PER + i + 1}</TableCell>
-                  <TableCell><Link href={`/prospecting/${l.id}`} className="font-medium hover:underline">{l.ownerName || l.company}</Link><div className="text-xs text-muted-foreground">{l.company}{l.state ? ` · ${l.state}` : ""}</div></TableCell>
+                  <TableCell><Link href={`/prospecting/${l.id}?queue=1`} onClick={stash} className="font-medium hover:underline">{l.ownerName || l.company}</Link><div className="text-xs text-muted-foreground">{l.company}{l.state ? ` · ${l.state}` : ""}</div></TableCell>
                   <TableCell className="max-w-40"><div className="flex flex-wrap gap-1">{l.tags.slice(0, 2).map(t => <Badge key={t} variant="secondary" className="max-w-full truncate">{t}</Badge>)}</div></TableCell>
                   <TableCell className="text-xs"><Button variant="link" size="xs" className="h-auto p-0 text-foreground" onClick={() => copy(l.phone)}>{l.phone || "No phone"}</Button><Button variant="link" size="xs" className="block h-auto p-0 text-foreground" onClick={() => copy(l.email)}>{l.email || "No email"}</Button></TableCell>
                   <TableCell className="text-xs">{l.timezone ?? "-"} {lt}</TableCell>
@@ -229,8 +237,8 @@ export function RunningTab() {
                       <div className="mt-1 flex gap-1">
                         {a?.kind === "call" && <>
                           <Button size="xs" variant="outline" onClick={() => skipStep(l).catch(e => toast.error(e.message))}>Skip</Button>
-                          <Button size="xs" variant="outline" onClick={() => router.push(`/prospecting/${l.id}?queue=1&log=1`)}>Log</Button>
-                          {l.phone ? <Button size="xs" onClick={() => { placeCall(l.phone!); router.push(`/prospecting/${l.id}?queue=1`); }}>Dial</Button> : <span className="text-xs text-muted-foreground">No phone</span>}
+                          <Button size="xs" variant="outline" onClick={() => go(l.id, "&log=1")}>Log</Button>
+                          {l.phone ? <Button size="xs" onClick={() => { placeCall(l.phone!); go(l.id); }}>Dial</Button> : <span className="text-xs text-muted-foreground">No phone</span>}
                         </>}
                         {a?.kind === "email" && <>
                           {isEmail(l.email) ? <Button size="xs" onClick={() => setCompose(l)}>Email</Button> : <span className="text-xs text-muted-foreground">No email</span>}
@@ -240,12 +248,19 @@ export function RunningTab() {
                           <Button size="xs" variant="outline" onClick={() => skipStep(l).catch(e => toast.error(e.message))}>Skip</Button>
                           {l.phone && <Button size="xs" onClick={() => window.open(`sms:${l.phone}?body=${encodeURIComponent(a.smsBody ?? "")}`, "_self")}>Text</Button>}
                         </>}
-                        {!a && <Button size="xs" variant="outline" onClick={() => router.push(`/prospecting/${l.id}?queue=1`)}>Open</Button>}
+                        {!a && <Button size="xs" variant="outline" onClick={() => go(l.id)}>Open</Button>}
+                        {ls && <Button size="xs" variant="ghost" title="Keep in the sequence but mark it finished" onClick={() => { const d = donePatch(ls); patchLead(l.id, { set: d.set, addTags: d.addTags }).then(refresh).catch(e => toast.error(e.message)); }}>Mark done</Button>}
                       </div>
                     )}
                   </TableCell>
                   <TableCell className="text-xs">{l.stage}</TableCell>
-                  <TableCell className="text-xs">{ls ? `${l.stepIndex + 1}/${acts.length}` : "-"}</TableCell>
+                  <TableCell className="text-xs">{ls ? (
+                    <div className="flex max-w-56 flex-wrap items-center gap-1">
+                      {acts.map((x, j) => { const st = j < l.stepIndex ? "done" : j === l.stepIndex ? "next" : "todo"; return (
+                        <span key={j} title={x.label} className={cn("rounded-full px-1.5 py-0.5 whitespace-nowrap", st === "done" && "bg-primary/15 text-primary", st === "next" && "bg-primary font-medium text-primary-foreground", st === "todo" && "border border-border text-muted-foreground")}>
+                          {st === "done" ? "✓ " : ""}D{x.day} {x.kind === "call" ? "Call" : x.kind === "email" ? "Email" : "Text"}</span>); })}
+                      {l.stepLabel === "Done" && <Badge variant="secondary">Done</Badge>}
+                    </div>) : "-"}</TableCell>
                   <TableCell className="text-xs">{settings.researchLinks.slice(0, 2).map(r => <a key={r.label} target="_blank" rel="noreferrer" className="mr-2 text-primary hover:underline"
                     href={r.url.replace("{dot}", l.dotNumber ?? "").replace("{mc}", l.mcNumber ?? "").replace("{company}", encodeURIComponent(l.company))}>{r.label}</a>)}</TableCell>
                 </TableRow>

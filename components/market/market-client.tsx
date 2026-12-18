@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { REGION_OF, REGION_LABEL } from "./regions";
+import { FreightTrend } from "./freight-trend";
 import { FREIGHT, FREIGHT_SOURCE } from "./freight";
 import { CENTROIDS, haversineMiles } from "./centroids";
 import { TileMap, TZ_COLOR } from "./tile-map";
@@ -185,6 +186,7 @@ export function MarketClient() {
             </div>
           ))}
         </div>
+        <div className="mt-3"><FreightTrend /></div>
         <div className="mt-3 flex items-end gap-2">
           <div><label className="text-xs text-muted-foreground" htmlFor="rate-asof">As of</label><Input id="rate-asof" type="date" value={rates.asOf} onChange={e => setRates(r => ({ ...r, asOf: e.target.value }))} /></div>
           <Button size="sm" onClick={saveRates}>Save spot rates</Button>
