@@ -75,7 +75,7 @@ export function renderTemplate(t: string, lead: Partial<Lead>, dispatcher: strin
     name: lead.ownerName || lead.company || "", first, owner: lead.ownerName || "", email: lead.email || "", phone: lead.phone || "", company: lead.company || "",
     state: lead.state || "", city: lead.city || "", where: lead.state ? ` in ${STATE_NAMES[lead.state] ?? lead.state}` : "", mc: lead.mcNumber || "", dot: lead.dotNumber || "",
     trucks: String(lead.trucks ?? ""), trucksText, dispatcher: (dispatcher || "").trim().split(/\s+/)[0] || "", dispatcherCompany: company || FALLBACK_COMPANY,
-    myPhone: cb || "", equipment, equipmentLine: equipment ? ` I see you run ${equipment}, which we dispatch every day.` : "",
+    myPhone: cb || "", equipment, equipmentLine: equipment ? ` I see you run ${equipment}, which we find good-paying loads for every day.` : "",
     authorityAge, leadType: lead.leadType || "",
   };
   return t.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => map[k] ?? "");

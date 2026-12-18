@@ -466,7 +466,7 @@ export function buildOpener(c: Cand, segment: Segment): string {
   const place = [c.city && title(c.city), c.state].filter(Boolean).join(", ");
   const words = joinWords(cargoWords(c));
   const t = Math.max(1, trucksN(c));
-  return `Great, ${firstName(c)}! This is Zayem from Techstersol Logistics, we're a truck dispatch company. I was looking at ${spokenCompany(c)}: I see you're running ${trucksWord(t)}${place ? ` out of ${place}` : ""}, hauling ${words}, and ${sinceFact(c, segment)}. ${activityFact(c, segment)} ${closingQuestion(c, segment)}`;
+  return `Great, ${firstName(c)}! This is Zayem from Techstersol Logistics. Quick one, I'm not selling anything today: we help truckers find good-paying loads, the kind that never get posted on the boards. I was looking at ${spokenCompany(c)}: I see you're running ${trucksWord(t)}${place ? ` out of ${place}` : ""}, hauling ${words}, and ${sinceFact(c, segment)}. ${activityFact(c, segment)} ${closingQuestion(c, segment)}`;
 }
 
 export function buildTalkingPoint(c: Cand, segment: Segment): string {
