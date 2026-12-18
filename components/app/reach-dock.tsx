@@ -5,8 +5,7 @@ import { Phone, Map as MapIcon, ChevronRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { api, toQuery } from "@/lib/client";
-import type { Lead } from "@/lib/types";
+import { toQuery, nextDueLead } from "@/lib/client";
 import { useSettings } from "@/lib/store";
 import { useApiData } from "@/hooks/use-api-data";
 import { UsTileMap, TzLegend } from "./us-map";
@@ -21,14 +20,14 @@ export function ReachDock() {
   const [map, setMap] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const end = new Date(); end.setHours(23, 59, 59, 999);
-  const url = s.activeSequenceId ? `/api/leads?${toQuery({ sequenceId: s.activeSequenceId, dueBefore: end.toISOString(), per: 1 })}` : null;
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const url = s.activeSequenceId ? `/api/leads?${toQuery({ sequenceId: s.activeSequenceId, dueBefore: end.toISOString(), notWorkedSince: start.toISOString(), per: 1 })}` : null;
   const { data } = useApiData<{ total: number }>(url);
   const n = data?.total ?? 0;
   async function callNext() {
     if (!s.activeSequenceId) { toast.info("Pick an active sequence on the dashboard first"); router.push("/dashboard"); return; }
     try {
-      const r = await api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: s.activeSequenceId, dueBefore: end.toISOString(), sort: "nextDueAt", dir: "asc", per: 1 })}`);
-      const l = r.rows[0];
+      const l = await nextDueLead(s.activeSequenceId);
       if (!l) { toast.info("Nobody is due today"); return; }
       router.push(`/prospecting/${l.id}?queue=1`);
     } catch (e) { toast.error((e as Error).message); }
