@@ -10,24 +10,27 @@ import { Textarea } from "@/components/ui/textarea";
 import { SelectField } from "@/components/app/select-field";
 import { confirmDialog } from "@/components/app/lead-bits";
 import { toast } from "@/components/app/toast";
+import { REGION_OF } from "@/components/market/regions";
 
 const FILTERS = ["All", "Calls", "Emails", "Texts", "Other"] as const;
 const typeOf = (t: string) => (t === "call" ? "Calls" : t === "email" ? "Emails" : t === "text" ? "Texts" : "Other");
 
 function MarketStrip({ lead }: { lead: Lead }) {
   const [s] = useSettings();
-  const [diesel, setDiesel] = useState<string>("");
+  const [areas, setAreas] = useState<Record<string, number>>({});
   useEffect(() => {
-    api<any>("/api/market/diesel").then(j => {
-      const v = j?.price ?? j?.national ?? j?.us ?? j?.value ?? j?.current;
-      if (typeof v === "number") setDiesel(`$${v.toFixed(2)}`);
-      else if (j?.regions && lead.state) { const r = Object.values<any>(j.regions)[0]; if (typeof r === "number") setDiesel(`$${r.toFixed(2)}`); }
+    api<{ areas?: { area: string; latest: number | null }[] }>("/api/market/diesel").then(j => {
+      const m: Record<string, number> = {};
+      for (const a of j.areas ?? []) if (typeof a.latest === "number") m[a.area] = a.latest;
+      setAreas(m);
     }).catch(() => {});
-  }, [lead.state]);
+  }, []);
+  const price = (lead.state ? areas[REGION_OF[lead.state]] : undefined) ?? areas.NUS ?? s.manualDiesel;
+  const diesel = price != null ? `$${Number(price).toFixed(2)}` : "";
   const eq = lead.equipment[0];
   const key = eq === "dry_van" ? "van" : eq === "reefer" ? "reefer" : eq === "flatbed" ? "flatbed" : null;
   const rate = key ? s.spotRates[key] : null;
-  const dv = s.manualDiesel != null ? `$${Number(s.manualDiesel).toFixed(2)}` : diesel;
+  const dv = diesel;
   return (
     <div className="grid grid-cols-2 gap-2 text-xs">
       <div className="rounded-md border border-border bg-card p-2"><div className="text-muted-foreground">Spot rate{eq ? ` · ${EQUIP_LABEL[eq] ?? eq}` : ""}</div><div className="text-sm font-semibold">{rate != null ? `$${Number(rate).toFixed(2)}/mi` : "n/a"}</div></div>
