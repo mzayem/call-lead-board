@@ -104,7 +104,7 @@ export function RunningTab() {
   const stats = useStats();
   const seqId = settings.activeSequenceId && seqs.some(s => s.id === settings.activeSequenceId) ? settings.activeSequenceId : seqs[0]?.id ?? "";
   const seq = seqs.find(s => s.id === seqId);
-  const [f, setF] = React.useState({ step: "due", st: "open", eq: "", ex: "", tz: "", tag: "", sort: "nextDueAt", dir: "asc" });
+  const [f, setF] = React.useState({ step: "all", st: "open", eq: "", ex: "", tz: "", tag: "", sort: "nextDueAt", dir: "asc" });
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<{ rows: Lead[]; total: number }>({ rows: [], total: 0 });
   const [loading, setLoading] = React.useState(false);
@@ -231,7 +231,7 @@ export function RunningTab() {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <Field label="Sequence"><Sel className="min-w-40" value={seqId} onChange={v => { setSettings(p => ({ ...p, activeSequenceId: v })); set({ step: "due" }); }} options={seqs.map(s => { const st = stats?.sequences.find(x => x.id === s.id); return { value: s.id, label: `${s.name} (${st?.enrolled ?? 0})` }; })} /></Field>
+        <Field label="Sequence"><Sel className="min-w-40" value={seqId} onChange={v => { setSettings(p => ({ ...p, activeSequenceId: v })); set({ step: "all" }); }} options={seqs.map(s => { const st = stats?.sequences.find(x => x.id === s.id); return { value: s.id, label: `${s.name} (${st?.enrolled ?? 0})` }; })} /></Field>
         <Field label="Status"><Sel className="min-w-32" value={f.st} onChange={v => set({ st: v })} options={[{ value: "", label: "All" }, { value: "open", label: "Not done" }, { value: "done", label: "Done" }]} /></Field>
         <Field label="Step"><Sel className="min-w-32" value={f.step} onChange={v => set({ step: v })} options={[{ value: "due", label: "Due today" }, { value: "all", label: "All steps" }, ...stepOptions.map(l => ({ value: l, label: l }))]} /></Field>
         <Field label="Equipment"><Sel className="min-w-32" value={f.eq} onChange={v => set({ eq: v })} options={[{ value: "", label: "Any" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>
