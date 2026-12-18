@@ -36,7 +36,7 @@ export function Sidebar() {
     const h = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (e.key === "[" && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) toggle(); };
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
   });
-  const { data: stats } = useApiData<Stats>("/api/leads/stats");
+  const { data: stats } = useApiData<Stats>(`/api/leads/stats?since=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`);
   const counts: Record<string, number> = {
     accounts: SCOPES.accounts.reduce((n, s) => n + (stats?.byStage?.[s] ?? 0), 0),
     due: stats?.due ?? 0,

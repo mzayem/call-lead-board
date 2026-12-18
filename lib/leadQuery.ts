@@ -108,6 +108,7 @@ export function buildWhere(input: string | P | Record<string, string | undefined
   const due = p.get("dueBefore");
   if (due) { const d = new Date(due); if (!isNaN(+d)) and.push({ nextDueAt: { lte: d } }); }
   const sl = list(p, "stepLabel"); if (sl.length) and.push({ stepLabel: { in: sl } });
+  const xsl = list(p, "excludeStepLabel"); if (xsl.length) and.push({ OR: [{ stepLabel: null }, { stepLabel: { notIn: xsl } }] });
 
   const prio = list(p, "priority").map(x => x.toUpperCase()).filter(x => ["P1", "P2", "P3"].includes(x));
   if (prio.length) and.push({ priority: { in: prio } });

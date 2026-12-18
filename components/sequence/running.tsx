@@ -25,7 +25,7 @@ const PER = 50;
 
 export function useStats() {
   const [stats, setStats] = React.useState<Stats | null>(null);
-  const load = React.useCallback(() => { api<Stats>("/api/leads/stats").then(setStats).catch(() => {}); }, []);
+  const load = React.useCallback(() => { api<Stats>(`/api/leads/stats?since=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`).then(setStats).catch(() => {}); }, []);
   React.useEffect(() => { load(); return onChanged(load); }, [load]);
   return stats;
 }
@@ -116,8 +116,7 @@ export function RunningTab() {
   const [rev, setRev] = React.useState(0);
   React.useEffect(() => onChanged(() => setRev(r => r + 1)), []);
 
-  const stepLabels = React.useMemo(() => (seq ? [...new Set(flatten(seq).map(a => a.label))] : []), [seq]);
-  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.st !== "done" && f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.st === "done" ? "Done" : f.step !== "due" && f.step !== "all" ? f.step : f.st === "open" && f.step === "all" ? stepLabels : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f, stepLabels]);
+  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.st !== "done" && f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.st === "done" ? "Done" : f.step !== "due" && f.step !== "all" ? f.step : undefined, excludeStepLabel: f.st === "open" ? "Done" : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f]);
   React.useEffect(() => {
     if (!seqId) return; let alive = true; setLoading(true);
     api<{ rows: Lead[]; total: number }>(`/api/leads?${toQuery({ ...baseQ, sort: f.sort, dir: f.dir, page, per: PER })}`)
@@ -217,7 +216,7 @@ export function RunningTab() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={() => setAddMore(true)}>Add more</Button>
-        <Button onClick={startDue} disabled={!dueCount}>Start due today ({dueCount})</Button>
+        <Button onClick={startDue} disabled={!dueCount}>Start due today ({dueCount} left)</Button>
         <Button variant="secondary" onClick={sendDue} disabled={!!prog || !dueCount}>Send due emails</Button>
         <Button variant="outline" onClick={syncLogs} title="Move steps forward to match calls and emails already logged">Sync from logs</Button>
         <Button variant="outline" onClick={clearDue} disabled={!dueCount}>Clear due today</Button>

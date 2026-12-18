@@ -55,7 +55,7 @@ export default function DashboardPage() {
     setLoading(false);
   }, [range, cf, ct]);
   const loadSide = useCallback(async () => {
-    api<Stats>("/api/leads/stats").then(setStats).catch(() => {});
+    api<Stats>(`/api/leads/stats?since=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`).then(setStats).catch(() => {});
     api<{ rows: Lead[] }>(`/api/leads?${toQuery({ followUp: "has", sort: "followUpAt", dir: "asc", per: 5 })}`).then(r => setFups(r.rows)).catch(() => {});
   }, []);
   useEffect(() => { setLoading(true); setPg(0); load(); }, [load]);
