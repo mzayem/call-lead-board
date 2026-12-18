@@ -3,7 +3,7 @@ import * as React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectField } from "@/components/app/select-field";
 import { cn } from "cn";
 import { api } from "@/lib/client";
 import type { Lead } from "@/lib/types";
@@ -11,16 +11,9 @@ import type { Lead } from "@/lib/types";
 
 export type Opt = { value: string; label: string };
 
-/** Dense native-select replacement built on ui/select. */
+/** Dense select (native, see SelectField). */
 export function Sel({ value, onChange, options, placeholder, label, className, disabled }: { value: string; onChange: (v: string) => void; options: Opt[]; placeholder?: string; label?: string; className?: string; disabled?: boolean }) {
-  return (
-    <Select value={value} onValueChange={v => onChange((v as string | null) ?? "")} items={options} disabled={disabled}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("w-full", className)}><SelectValue placeholder={placeholder} /></SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
-        {options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
-      </SelectContent>
-    </Select>
-  );
+  return <SelectField value={value} onChange={onChange} options={options} label={label} disabled={disabled} placeholder={placeholder} className={cn("w-full", className)} />;
 }
 
 export function Field({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {

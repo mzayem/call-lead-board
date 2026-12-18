@@ -4,7 +4,7 @@ import type { Lead } from "@/lib/types";
 import { TZ_IANA, STATE_TZ } from "@/lib/constants";
 import { api, toQuery } from "@/lib/client";
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectField } from "@/components/app/select-field";
 import { confirmDialog } from "@/components/app/lead-bits";
 export const confirmAsk = (msg: string): Promise<boolean> => confirmDialog(msg);
 
@@ -55,20 +55,10 @@ export async function fetchAll(query: string, cap = 5000, onProgress?: (n: numbe
 }
 
 
-const EMPTY = "__empty__";
 export type SelOpt = { value: string; label: string };
 /** Compact shadcn Select with native-like (value, onChange(string)) semantics. "" is a valid value. */
 export function Sel({ value, onChange, options, className, label, disabled, placeholder }: {
   value: string; onChange: (v: string) => void; options: SelOpt[]; className?: string; label?: string; disabled?: boolean; placeholder?: string;
 }) {
-  const enc = (v: string) => (v === "" ? EMPTY : v);
-  const items = options.map(o => ({ value: enc(o.value), label: o.label }));
-  return (
-    <Select value={enc(value)} onValueChange={v => onChange(v === EMPTY ? "" : String(v))} items={items} disabled={disabled}>
-      <SelectTrigger size="sm" aria-label={label} className={`text-xs ${className ?? ""}`}><SelectValue placeholder={placeholder} /></SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} className="w-auto min-w-(--anchor-width)">
-        {items.map(o => <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>)}
-      </SelectContent>
-    </Select>
-  );
+  return <SelectField value={value} onChange={onChange} options={options} label={label} disabled={disabled} placeholder={placeholder} className={`[&_select]:text-xs ${className ?? ""}`} />;
 }
