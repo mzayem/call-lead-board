@@ -105,6 +105,9 @@ export function buildWhere(input: string | P | Record<string, string | undefined
     if (seq.includes("__none__")) or.push({ sequenceId: null });
     and.push({ OR: or });
   }
+  // Leads with no call/email/text logged since this moment (the start of your day).
+  const nw = p.get("notWorkedSince"); const nwd = nw ? new Date(nw) : null;
+  if (nwd && !isNaN(+nwd)) and.push({ OR: [{ lastCallAt: null }, { lastCallAt: { lt: nwd } }] }, { OR: [{ lastActivityAt: null }, { lastActivityAt: { lt: nwd } }] }, { activities: { none: { type: { in: ["call", "email", "text"] }, at: { gte: nwd } } } });
   const due = p.get("dueBefore");
   if (due) { const d = new Date(due); if (!isNaN(+d)) and.push({ nextDueAt: { lte: d } }); }
   const sl = list(p, "stepLabel"); if (sl.length) and.push({ stepLabel: { in: sl } });

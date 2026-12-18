@@ -51,6 +51,11 @@ export async function skipStep(lead: Lead) {
   await logActivity({ leadId: lead.id, type: "skip", note: lead.stepLabel ?? undefined });
   return patchLead(lead.id, { set: a.set, addTags: a.addTags });
 }
+/** True if the call/email/text log shows you already worked this lead today. */
+export async function loggedToday(id: string) {
+  const r = await api<{ total: number }>(`/api/activity?${toQuery({ leadId: id, type: "call,email,text", from: startOfDay(new Date()).toISOString(), limit: 1 })}`);
+  return r.total > 0;
+}
 /** True if you already called or emailed this lead today. */
 export const workedToday = (l: Pick<Lead, "lastCallAt" | "lastActivityAt">) => {
   const t = startOfDay(new Date()).getTime();
@@ -58,12 +63,16 @@ export const workedToday = (l: Pick<Lead, "lastCallAt" | "lastActivityAt">) => {
 };
 /** Next lead to work in a sequence's due queue: the first due lead not yet called or emailed today (skips ones you did out of order). */
 export async function nextDueLead(seqId: string): Promise<{ id: string; resumed: boolean } | null> {
-  const r = await api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 150 })}`);
-  const open = r.rows.find(l => !workedToday(l));
-  if (!r.rows.length) return null;
+  const q = { sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 1 };
+  // "worked" comes from the call/email log itself, not just fields on the lead
+  const [open, first] = await Promise.all([
+    api<{ rows: Lead[] }>(`/api/leads?${toQuery({ ...q, notWorkedSince: startOfDay(new Date()).toISOString() })}`),
+    api<{ rows: Lead[] }>(`/api/leads?${toQuery(q)}`),
+  ]);
+  if (!first.rows.length) return null;
   // everyone worked today: a re-run starts again from the top
-  const pick = open ?? r.rows[0];
-  return { id: pick.id, resumed: !!open && open.id !== r.rows[0].id };
+  const pick = open.rows[0] ?? first.rows[0];
+  return { id: pick.id, resumed: !!open.rows[0] && open.rows[0].id !== first.rows[0].id };
 }
 export function emailsSentToday() { const l = getStore("emailLog"); return l.day === new Date().toDateString() ? l.sent : 0; }
 /** Send a real email via SMTP and apply side effects. Throws if the daily cap is reached. */

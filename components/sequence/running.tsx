@@ -195,14 +195,18 @@ export function RunningTab() {
     if (!(await confirmDialog("Move leads forward to match the calls and emails already logged? Steps only move forward; finished leads are untouched."))) return;
     try {
       const acts = flatten(seq);
-      const r = await api<{ rows: { id: string; stepIndex: number; sequenceStart: string | null; types: string[] }[] }>(`/api/sequence-logs?sequenceId=${seqId}`);
+      const r = await api<{ rows: { id: string; stepIndex: number; sequenceStart: string | null; types: string[]; lastCallAt: string | null; lastActivityAt: string | null; loggedCall: string | null; loggedAny: string | null }[] }>(`/api/sequence-logs?sequenceId=${seqId}`);
       let n = 0;
       for (const l of r.rows) {
         let idx = 0;
         for (const t of l.types) { if (idx >= acts.length) break; if (t === "skip" || t === acts[idx].kind) idx++; }
-        if (idx <= l.stepIndex) continue;
-        const p = idx >= acts.length ? donePatch(seq) : advancePatch(seq, { stepIndex: idx - 1, sequenceStart: l.sequenceStart });
-        await api(`/api/leads/${l.id}`, { method: "PATCH", json: { set: p.set, addTags: p.addTags } }); n++;
+        const newer = (a: string | null, b: string | null) => !!a && (!b || +new Date(a) > +new Date(b));
+        const set: Record<string, unknown> = {}; let tags: string[] = [];
+        if (idx > l.stepIndex) { const p = idx >= acts.length ? donePatch(seq) : advancePatch(seq, { stepIndex: idx - 1, sequenceStart: l.sequenceStart }); Object.assign(set, p.set); tags = p.addTags; }
+        if (newer(l.loggedCall, l.lastCallAt)) set.lastCallAt = l.loggedCall;
+        if (newer(l.loggedAny, l.lastActivityAt)) set.lastActivityAt = l.loggedAny;
+        if (!Object.keys(set).length) continue;
+        await api(`/api/leads/${l.id}`, { method: "PATCH", json: { set, addTags: tags } }); n++;
       }
       toast.success(n ? `Updated ${n} leads` : "Nothing to update"); refresh();
     } catch (e) { toast.error((e as Error).message); }

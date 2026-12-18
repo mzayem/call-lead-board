@@ -11,7 +11,8 @@ export const GET = handle(async (req: NextRequest) => {
   // With ?since=<start of your day>, "due" counts only leads you have not called or emailed yet today.
   const sinceRaw = req.nextUrl.searchParams.get("since"); const since = sinceRaw ? new Date(sinceRaw) : null;
   const dueWhere = { nextDueAt: { lte: eod }, sequenceId: { not: null },
-    ...(since && !isNaN(+since) ? { AND: [{ OR: [{ lastCallAt: null }, { lastCallAt: { lt: since } }] }, { OR: [{ lastActivityAt: null }, { lastActivityAt: { lt: since } }] }] } : {}) };
+    ...(since && !isNaN(+since) ? { AND: [{ OR: [{ lastCallAt: null }, { lastCallAt: { lt: since } }] }, { OR: [{ lastActivityAt: null }, { lastActivityAt: { lt: since } }] },
+      { activities: { none: { type: { in: ["call", "email", "text"] }, at: { gte: since } } } }] } : {}) };
   const [stages, tags, seqs, seqDue, open, overdue, total, due] = await Promise.all([
     db.lead.groupBy({ by: ["stage"], _count: { _all: true } }),
     db.$queryRaw<{ tag: string; count: number }[]>`SELECT t AS tag, count(*)::int AS count FROM "Lead", unnest("tags") AS t GROUP BY t ORDER BY count DESC, t ASC`,

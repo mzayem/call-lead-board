@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { AlertTriangle, Bell, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Phone, SkipForward, Sparkles } from "lucide-react";
 import type { Lead } from "@/lib/types";
-import { api, placeCall, enrol, getLead, workedToday, logActivity, logCall, patchLead, sendLeadEmail, skipStep, toQuery } from "@/lib/client";
+import { api, placeCall, enrol, getLead, workedToday, loggedToday, logActivity, logCall, patchLead, sendLeadEmail, skipStep, toQuery } from "@/lib/client";
 import { currentAction, endOfDay, renderTemplate } from "@/lib/sequence";
 import { getStore, onChanged, setStore, useSettings, useStore } from "@/lib/store";
 import { DISPOSITIONS, EQUIP_LABEL, STATE_TZ, TZ_IANA } from "@/lib/constants";
@@ -64,7 +64,7 @@ export default function LeadRecord({ id }: { id: string }) {
     // Skip leads already called or emailed today (you may have worked the list out of order).
     let target: Lead | null = null;
     for (let i = idx + 1; i < ids.length && i <= idx + 60; i++) {
-      try { const n = await getLead(ids[i]); if (!workedToday(n)) { target = n; break; } } catch { target = null; break; }
+      try { const n = await getLead(ids[i]); if (!workedToday(n) && !(await loggedToday(n.id))) { target = n; break; } } catch { target = null; break; }
     }
     if (!target) { toast.success("Queue finished"); router.push("/sequence"); return; }
     if (getStore("settings").autoDialNext && target.phone) placeCall(target.phone);
