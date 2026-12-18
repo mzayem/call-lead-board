@@ -20,7 +20,7 @@ export const DEFAULTS = {
     callbackPhone: "(214) 506-0853", hiddenCards: [], sidebarCollapsed: false,
   } as Settings,
   // Own key so the password stays out of exportAll/importAll.
-  smtp: { host: "", port: 465, secure: true, user: "", pass: "", from: "" } as SmtpConfig,
+  smtp: { host: "", port: 465, secure: true, user: "", pass: "", from: "", imapHost: "", imapPort: 993 } as SmtpConfig,
   sequences: PRESET_SEQUENCES as Sequence[],
   templates: BUILTIN_TEMPLATES as EmailTemplate[],
   chatter: [] as Chatter[],

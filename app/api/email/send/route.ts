@@ -15,5 +15,5 @@ export const POST = handle(async (req: NextRequest) => {
   if (!text || text.length > 50000) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   if (b.html != null && (typeof b.html !== "string" || b.html.length > 100000)) return NextResponse.json({ error: "Invalid html" }, { status: 400 });
   const info = await sendMail({ to: b.to.trim(), subject, text, html: (b.html as string | undefined) || undefined }, smtp);
-  return NextResponse.json({ ok: true, messageId: info.messageId });
+  return NextResponse.json({ ok: true, messageId: info.messageId, saved: info.saved, saveError: info.saveError });
 });

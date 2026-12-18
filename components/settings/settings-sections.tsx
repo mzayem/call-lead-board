@@ -65,8 +65,9 @@ export function MailSection() {
   async function test(withTo: boolean) {
     setBusy(true);
     try {
-      const r = await api<{ ok: boolean; sent: boolean }>("/api/email/test", { method: "POST", json: withTo ? { to } : {} });
-      toast.success(r.sent ? `Test sent to ${to}` : "SMTP connection OK");
+      const r = await api<{ ok: boolean; sent: boolean; saved?: boolean; saveError?: string | null; sentFolder?: string | null }>("/api/email/test", { method: "POST", json: withTo ? { to } : {} });
+      if (r.saved === false) toast.error(`Test sent, but not saved to Sent: ${r.saveError}`);
+      else toast.success((r.sent ? `Test sent to ${to}` : "SMTP connection OK") + (r.sentFolder ? ` · IMAP OK, copies go to "${r.sentFolder}"` : ""));
     } catch (e) { toast.error((e as Error).message); }
     setBusy(false);
   }
@@ -81,6 +82,8 @@ export function MailSection() {
     <Row label="Username" htmlFor="m-user"><Input id="m-user" autoComplete="off" placeholder="you@yourdomain.com" value={smtp.user} onChange={e => set({ user: e.target.value })} /></Row>
     <Row label="Password" htmlFor="m-pass"><Input id="m-pass" type="password" autoComplete="new-password" value={smtp.pass} onChange={e => set({ pass: e.target.value })} /></Row>
     <Row label="From" hint="Optional. Defaults to the username" htmlFor="m-from"><Input id="m-from" placeholder="Your Name <you@yourdomain.com>" value={smtp.from} onChange={e => set({ from: e.target.value })} /></Row>
+    <Row label="IMAP host" hint="Optional. Keeps a copy of every email in your Sent folder" htmlFor="m-imap"><div className="flex gap-2"><Input id="m-imap" placeholder="imap.hostinger.com" value={smtp.imapHost ?? ""} onChange={e => set({ imapHost: e.target.value })} /><Button size="sm" variant="outline" type="button" onClick={() => set({ imapHost: smtp.host.replace(/^smtp\./i, "imap.") })}>Use {smtp.host.replace(/^smtp\./i, "imap.") || "imap.…"}</Button></div></Row>
+    <Row label="IMAP port" hint="993 (SSL) is standard"><Seg label="IMAP port" value={String(smtp.imapPort ?? 993)} onChange={v => set({ imapPort: Number(v) })} options={["993", "143"].map(v => ({ v, l: v }))} /></Row>
     <Row label="Send test to" htmlFor="m-to"><div className="flex gap-2"><Input id="m-to" type="email" placeholder="you@example.com" value={to} onChange={e => setTo(e.target.value)} /><Button size="sm" disabled={busy || !to || !ready} onClick={() => test(true)}>Send</Button></div></Row>
     <Row label="Daily email cap" hint="Warm-up: ramp 10 to 50 per day over a few weeks" htmlFor="m-cap"><Input id="m-cap" type="number" className="w-28" value={s.dailyEmailCap} onChange={e => up("dailyEmailCap", num(e.target.value))} /><p className="text-xs text-muted-foreground">Sent today: {sent} / {s.dailyEmailCap}</p></Row>
     <Row label="Seconds between bulk sends" htmlFor="m-sp"><Input id="m-sp" type="number" className="w-28" value={s.sendSpacingSec} onChange={e => up("sendSpacingSec", num(e.target.value))} /></Row>
