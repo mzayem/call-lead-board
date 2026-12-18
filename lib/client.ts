@@ -60,7 +60,10 @@ export const workedToday = (l: Pick<Lead, "lastCallAt" | "lastActivityAt">) => {
 export async function nextDueLead(seqId: string): Promise<{ id: string; resumed: boolean } | null> {
   const r = await api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 150 })}`);
   const open = r.rows.find(l => !workedToday(l));
-  return open ? { id: open.id, resumed: open.id !== r.rows[0].id } : null;
+  if (!r.rows.length) return null;
+  // everyone worked today: a re-run starts again from the top
+  const pick = open ?? r.rows[0];
+  return { id: pick.id, resumed: !!open && open.id !== r.rows[0].id };
 }
 export function emailsSentToday() { const l = getStore("emailLog"); return l.day === new Date().toDateString() ? l.sent : 0; }
 /** Send a real email via SMTP and apply side effects. Throws if the daily cap is reached. */

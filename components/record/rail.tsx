@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import type { Activity, Lead } from "@/lib/types";
-import { api, logActivity, toQuery } from "@/lib/client";
+import { api, logActivity, logCall, patchLead, toQuery } from "@/lib/client";
 import { notifyChanged, onChanged, useSettings } from "@/lib/store";
 import { DISPOSITIONS, DISP_LABEL, EQUIP_LABEL } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,11 @@ export function Rail({ lead }: { lead: Lead }) {
   }
   async function manual() {
     try {
-      await logActivity({ leadId: lead.id, type: lt as Activity["type"], ...(lt === "call" ? { disposition: ld } : {}), note: ln || undefined });
+      if (lt === "call") await logCall(lead, { disposition: ld, note: ln || undefined });
+      else {
+        await logActivity({ leadId: lead.id, type: lt as Activity["type"], note: ln || undefined });
+        await patchLead(lead.id, { set: { lastActivityAt: new Date().toISOString() }, addTags: ["Contacted", lt === "email" ? "Emailed" : "Texted"] });
+      }
       setLn(""); toast.success("Logged");
     } catch (e: any) { toast.error(e.message); }
   }

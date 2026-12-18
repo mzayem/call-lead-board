@@ -255,10 +255,10 @@ export function RunningTab() {
                   </TableCell>
                   <TableCell className="text-xs">{l.stage}</TableCell>
                   <TableCell className="text-xs">{ls ? (
-                    <div className="flex max-w-56 flex-wrap items-center gap-1">
-                      {acts.map((x, j) => { const st = j < l.stepIndex ? "done" : j === l.stepIndex ? "next" : "todo"; return (
-                        <span key={j} title={x.label} className={cn("rounded-full px-1.5 py-0.5 whitespace-nowrap", st === "done" && "bg-primary/15 text-primary", st === "next" && "bg-primary font-medium text-primary-foreground", st === "todo" && "border border-border text-muted-foreground")}>
-                          {st === "done" ? "✓ " : ""}D{x.day} {x.kind === "call" ? "Call" : x.kind === "email" ? "Email" : "Text"}</span>); })}
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(["call", "email", "text"] as const).map(k => { const ks = acts.map((x, n) => ({ x, n })).filter(o => o.x.kind === k); if (!ks.length) return null; const dn = ks.filter(o => o.n < l.stepIndex).length; const full = dn === ks.length; return (
+                        <span key={k} title={`${dn} of ${ks.length} ${k}s done`} className={cn("rounded-full px-1.5 py-0.5 whitespace-nowrap", full ? "bg-primary/15 text-primary" : "border border-border text-muted-foreground")}>
+                          {full ? "✓ " : ""}{dn}/{ks.length} {k === "call" ? "calls" : k === "email" ? "emails" : "texts"}</span>); })}
                       {l.stepLabel === "Done" && <Badge variant="secondary">Done</Badge>}
                     </div>) : "-"}</TableCell>
                   <TableCell className="text-xs">{settings.researchLinks.slice(0, 2).map(r => <a key={r.label} target="_blank" rel="noreferrer" className="mr-2 text-primary hover:underline"
