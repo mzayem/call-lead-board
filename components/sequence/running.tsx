@@ -104,7 +104,7 @@ export function RunningTab() {
   const stats = useStats();
   const seqId = settings.activeSequenceId && seqs.some(s => s.id === settings.activeSequenceId) ? settings.activeSequenceId : seqs[0]?.id ?? "";
   const seq = seqs.find(s => s.id === seqId);
-  const [f, setF] = React.useState({ step: "due", eq: "", ex: "", tz: "", tag: "", sort: "nextDueAt", dir: "asc" });
+  const [f, setF] = React.useState({ step: "due", st: "open", eq: "", ex: "", tz: "", tag: "", sort: "nextDueAt", dir: "asc" });
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<{ rows: Lead[]; total: number }>({ rows: [], total: 0 });
   const [loading, setLoading] = React.useState(false);
@@ -116,7 +116,8 @@ export function RunningTab() {
   const [rev, setRev] = React.useState(0);
   React.useEffect(() => onChanged(() => setRev(r => r + 1)), []);
 
-  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.step !== "due" && f.step !== "all" ? f.step : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f]);
+  const stepLabels = React.useMemo(() => (seq ? [...new Set(flatten(seq).map(a => a.label))] : []), [seq]);
+  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.st !== "done" && f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.st === "done" ? "Done" : f.step !== "due" && f.step !== "all" ? f.step : f.st === "open" && f.step === "all" ? stepLabels : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f, stepLabels]);
   React.useEffect(() => {
     if (!seqId) return; let alive = true; setLoading(true);
     api<{ rows: Lead[]; total: number }>(`/api/leads?${toQuery({ ...baseQ, sort: f.sort, dir: f.dir, page, per: PER })}`)
@@ -184,6 +185,12 @@ export function RunningTab() {
   };
 
   const copy = (t?: string | null) => { if (t) { navigator.clipboard?.writeText(t); toast.success("Copied"); } };
+  const markSelDone = async () => {
+    if (!seq) return;
+    const d = donePatch(seq);
+    try { await api("/api/leads/bulk", { method: "PATCH", json: { ids: [...sel], set: d.set, addTags: d.addTags } }); toast.success(`Marked ${sel.size} done`); setSel(new Set()); refresh(); }
+    catch (e) { toast.error((e as Error).message); }
+  };
   const allSel = data.rows.length > 0 && data.rows.every(r => sel.has(r.id));
   const sortBy = (k: string) => set({ sort: k, dir: f.sort === k && f.dir === "asc" ? "desc" : "asc" });
   const pages = Math.max(1, Math.ceil(data.total / PER));
@@ -197,6 +204,7 @@ export function RunningTab() {
         <Button variant="secondary" onClick={sendDue} disabled={!!prog || !dueCount}>Send due emails</Button>
         <Button variant="outline" onClick={clearDue} disabled={!dueCount}>Clear due today</Button>
         {sel.size > 0 && <Button variant="secondary" onClick={() => setBulkEdit(true)}>Edit {sel.size} selected</Button>}
+        {sel.size > 0 && seq && <Button variant="secondary" onClick={markSelDone}>Mark {sel.size} done</Button>}
       </div>
       {prog && (
         <div className="rounded-lg border border-border bg-card p-3 text-sm" role="status">
@@ -206,7 +214,8 @@ export function RunningTab() {
       )}
       <div className="flex flex-wrap gap-2">
         <Field label="Sequence"><Sel className="min-w-40" value={seqId} onChange={v => { setSettings(p => ({ ...p, activeSequenceId: v })); set({ step: "due" }); }} options={seqs.map(s => { const st = stats?.sequences.find(x => x.id === s.id); return { value: s.id, label: `${s.name} (${st?.enrolled ?? 0})` }; })} /></Field>
-        <Field label="Step"><Sel className="min-w-32" value={f.step} onChange={v => set({ step: v })} options={[{ value: "due", label: "Due today" }, { value: "all", label: "All steps" }, { value: "Done", label: "Done" }, ...stepOptions.map(l => ({ value: l, label: l }))]} /></Field>
+        <Field label="Status"><Sel className="min-w-32" value={f.st} onChange={v => set({ st: v })} options={[{ value: "", label: "All" }, { value: "open", label: "Not done" }, { value: "done", label: "Done" }]} /></Field>
+        <Field label="Step"><Sel className="min-w-32" value={f.step} onChange={v => set({ step: v })} options={[{ value: "due", label: "Due today" }, { value: "all", label: "All steps" }, ...stepOptions.map(l => ({ value: l, label: l }))]} /></Field>
         <Field label="Equipment"><Sel className="min-w-32" value={f.eq} onChange={v => set({ eq: v })} options={[{ value: "", label: "Any" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>
         <Field label="Take out..."><Sel className="min-w-32" value={f.ex} onChange={v => set({ ex: v })} options={[{ value: "", label: "None" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>
         <Field label="Time zone"><Sel className="min-w-32" value={f.tz} onChange={v => set({ tz: v })} options={[{ value: "", label: "All" }, ...TZ_LIST.map(z => ({ value: z, label: `${z} · ${localTime(z)}` }))]} /></Field>
