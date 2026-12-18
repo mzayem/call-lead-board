@@ -116,7 +116,7 @@ export function RunningTab() {
   const [rev, setRev] = React.useState(0);
   React.useEffect(() => onChanged(() => setRev(r => r + 1)), []);
 
-  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.st !== "done" && f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, stepLabel: f.st === "done" ? "Done" : f.step !== "due" && f.step !== "all" ? f.step : undefined, excludeStepLabel: f.st === "open" ? "Done" : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f]);
+  const baseQ = React.useMemo(() => ({ sequenceId: seqId, dueBefore: f.st !== "done" && f.st !== "today" && f.step === "due" ? endOfDay(new Date()).toISOString() : undefined, outreachSince: f.st === "today" ? startOfDay(new Date()).toISOString() : undefined, outreach: f.st === "started" ? "yes" : f.st === "fresh" ? "no" : undefined, stepLabel: f.st === "done" ? "Done" : f.step !== "due" && f.step !== "all" ? f.step : undefined, excludeStepLabel: f.st === "open" || f.st === "today" || f.st === "started" || f.st === "fresh" ? "Done" : undefined, tz: f.tz, tag: f.tag, equipment: f.eq, excludeEquipment: f.ex }), [seqId, f]);
   React.useEffect(() => {
     if (!seqId) return; let alive = true; setLoading(true);
     api<{ rows: Lead[]; total: number }>(`/api/leads?${toQuery({ ...baseQ, sort: f.sort, dir: f.dir, page, per: PER })}`)
@@ -235,7 +235,7 @@ export function RunningTab() {
       )}
       <div className="flex flex-wrap gap-2">
         <Field label="Sequence"><Sel className="min-w-40" value={seqId} onChange={v => { setSettings(p => ({ ...p, activeSequenceId: v })); set({ step: "all" }); }} options={seqs.map(s => { const st = stats?.sequences.find(x => x.id === s.id); return { value: s.id, label: `${s.name} (${st?.enrolled ?? 0})` }; })} /></Field>
-        <Field label="Status"><Sel className="min-w-32" value={f.st} onChange={v => set({ st: v })} options={[{ value: "", label: "All" }, { value: "open", label: "Not done" }, { value: "done", label: "Done" }]} /></Field>
+        <Field label="Status"><Sel className="min-w-32" value={f.st} onChange={v => set({ st: v })} options={[{ value: "", label: "All" }, { value: "open", label: "Not done" }, { value: "today", label: "Called today" }, { value: "started", label: "In progress (called)" }, { value: "fresh", label: "Not started" }, { value: "done", label: "Done" }]} /></Field>
         <Field label="Step"><Sel className="min-w-32" value={f.step} onChange={v => set({ step: v })} options={[{ value: "due", label: "Due today" }, { value: "all", label: "All steps" }, ...stepOptions.map(l => ({ value: l, label: l }))]} /></Field>
         <Field label="Equipment"><Sel className="min-w-32" value={f.eq} onChange={v => set({ eq: v })} options={[{ value: "", label: "Any" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>
         <Field label="Take out..."><Sel className="min-w-32" value={f.ex} onChange={v => set({ ex: v })} options={[{ value: "", label: "None" }, ...EQUIPMENT.map(e => ({ value: e, label: EQUIP_LABEL[e] }))]} /></Field>

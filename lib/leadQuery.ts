@@ -108,6 +108,11 @@ export function buildWhere(input: string | P | Record<string, string | undefined
   // Leads with no call/email/text logged since this moment (the start of your day).
   const nw = p.get("notWorkedSince"); const nwd = nw ? new Date(nw) : null;
   if (nwd && !isNaN(+nwd)) and.push({ OR: [{ lastCallAt: null }, { lastCallAt: { lt: nwd } }] }, { OR: [{ lastActivityAt: null }, { lastActivityAt: { lt: nwd } }] }, { activities: { none: { type: { in: ["call", "email", "text"] }, at: { gte: nwd } } } });
+  // outreach=yes: at least one call/email/text logged. outreach=no: none yet.
+  const oc = p.get("outreach"); const OUT = { type: { in: ["call", "email", "text"] } };
+  if (oc === "yes") and.push({ activities: { some: OUT } }); else if (oc === "no") and.push({ activities: { none: OUT } });
+  const os = p.get("outreachSince"); const osd = os ? new Date(os) : null;
+  if (osd && !isNaN(+osd)) and.push({ activities: { some: { ...OUT, at: { gte: osd } } } });
   const due = p.get("dueBefore");
   if (due) { const d = new Date(due); if (!isNaN(+d)) and.push({ nextDueAt: { lte: d } }); }
   const sl = list(p, "stepLabel"); if (sl.length) and.push({ stepLabel: { in: sl } });
