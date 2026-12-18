@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useStore, useSettings, onChanged } from "@/lib/store";
-import { flatten, endOfDay, startOfDay, renderTemplate, enrolPatch, donePatch } from "@/lib/sequence";
+import { flatten, endOfDay, startOfDay, renderTemplate, enrolPatch, donePatch, advancePatch } from "@/lib/sequence";
 import { api, toQuery, patchLead, nextDueLead, skipStep, sendLeadEmail, placeCall, emailsSentToday } from "@/lib/client";
 import { EQUIPMENT, EQUIP_LABEL, STAGES, STAGE_LABEL, TZ_LIST } from "@/lib/constants";
 import type { Lead, Sequence, EmailTemplate } from "@/lib/types";
@@ -191,6 +191,23 @@ export function RunningTab() {
     try { await api("/api/leads/bulk", { method: "PATCH", json: { ids: [...sel], set: d.set, addTags: d.addTags } }); toast.success(`Marked ${sel.size} done`); setSel(new Set()); refresh(); }
     catch (e) { toast.error((e as Error).message); }
   };
+  const syncLogs = async () => {
+    if (!seq) return;
+    if (!(await confirmDialog("Move leads forward to match the calls and emails already logged? Steps only move forward; finished leads are untouched."))) return;
+    try {
+      const acts = flatten(seq);
+      const r = await api<{ rows: { id: string; stepIndex: number; sequenceStart: string | null; types: string[] }[] }>(`/api/sequence-logs?sequenceId=${seqId}`);
+      let n = 0;
+      for (const l of r.rows) {
+        let idx = 0;
+        for (const t of l.types) { if (idx >= acts.length) break; if (t === "skip" || t === acts[idx].kind) idx++; }
+        if (idx <= l.stepIndex) continue;
+        const p = idx >= acts.length ? donePatch(seq) : advancePatch(seq, { stepIndex: idx - 1, sequenceStart: l.sequenceStart });
+        await api(`/api/leads/${l.id}`, { method: "PATCH", json: { set: p.set, addTags: p.addTags } }); n++;
+      }
+      toast.success(n ? `Updated ${n} leads` : "Nothing to update"); refresh();
+    } catch (e) { toast.error((e as Error).message); }
+  };
   const allSel = data.rows.length > 0 && data.rows.every(r => sel.has(r.id));
   const sortBy = (k: string) => set({ sort: k, dir: f.sort === k && f.dir === "asc" ? "desc" : "asc" });
   const pages = Math.max(1, Math.ceil(data.total / PER));
@@ -202,6 +219,7 @@ export function RunningTab() {
         <Button variant="outline" onClick={() => setAddMore(true)}>Add more</Button>
         <Button onClick={startDue} disabled={!dueCount}>Start due today ({dueCount})</Button>
         <Button variant="secondary" onClick={sendDue} disabled={!!prog || !dueCount}>Send due emails</Button>
+        <Button variant="outline" onClick={syncLogs} title="Move steps forward to match calls and emails already logged">Sync from logs</Button>
         <Button variant="outline" onClick={clearDue} disabled={!dueCount}>Clear due today</Button>
         {sel.size > 0 && <Button variant="secondary" onClick={() => setBulkEdit(true)}>Edit {sel.size} selected</Button>}
         {sel.size > 0 && seq && <Button variant="secondary" onClick={markSelDone}>Mark {sel.size} done</Button>}
