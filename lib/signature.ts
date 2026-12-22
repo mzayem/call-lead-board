@@ -29,6 +29,6 @@ export function withSignature(body: string, s: { signature: string; signatureHtm
   const sigText = (s.signature ?? "").trim();
   const text = sigText ? `${body}\n\n--\n${sigText}` : body;
   if (!sigHtml) return { text };
-  const html = `<div style="white-space:pre-wrap">${esc(body)}</div><br>-- <br>${sigHtml}`;
+  const html = `<div>${esc(body).replace(/\r?\n/g, "<br>")}</div><br>-- <br>${sigHtml}`;
   return { text, html };
 }

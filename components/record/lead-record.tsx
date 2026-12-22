@@ -103,25 +103,28 @@ export default function LeadRecord({ id }: { id: string }) {
       const m = mo.status === "fulfilled" && mo.value?.status === "ok" ? mo.value : null;
       if (!r && !m) throw new Error(fm.status === "rejected" ? fm.reason?.message ?? "FMCSA lookup failed" : "Carrier not found in FMCSA or Motus");
       const off = m?.officers?.[0]?.name as string | undefined;
-      // Motus (live) wins over the FMCSA census where it has a value; either overwrites what is on the lead.
-      const cand: Record<string, unknown> = {
-        company: r?.company ?? m?.legalName, ownerName: off ?? r?.ownerName, phone: r?.phone ?? m?.phones?.[0], email: m?.email ?? r?.email,
-        state: m?.state ?? r?.state, city: r?.city ?? m?.city, zip: m?.zip ?? r?.zip, mcNumber: r?.mcNumber ?? m?.mcs?.[0]?.mc,
-        trucks: r?.trucks, drivers: m?.drivers ?? r?.drivers, authorityDate: r?.authorityDate,
-      };
+      // Every carrier detail SAFER/FMCSA reports; Motus (live) wins for contact, address and drivers where it has a value.
+      const cand: Record<string, unknown> = { ...(r ?? {}) };
+      if (m) Object.assign(cand, {
+        company: r?.company ?? m.legalName, ownerName: off ?? r?.ownerName, phone: r?.phone ?? m.phones?.[0], phone2: r?.phone2 ?? m.phones?.[1],
+        email: m.email ?? r?.email, state: m.state ?? r?.state, city: r?.city ?? m.city, zip: m.zip ?? r?.zip,
+        mcNumber: r?.mcNumber ?? m.mcs?.[0]?.mc, drivers: m.drivers ?? r?.drivers,
+      });
+      const FIELDS = ["company", "ownerName", "phone", "phone2", "email", "state", "city", "zip", "timezone", "mcNumber", "trucks", "drivers", "equipment", "cargo", "authorityStatus", "authorityDate", "hauling", "milesReported", "watchOuts", "address", "segment", "leadType", "score", "opener", "talkingPoint"];
       const set: Record<string, unknown> = {}; const changes: { field: string; from: unknown; to: unknown }[] = [];
-      for (const [k, v] of Object.entries(cand)) {
-        if (v == null || v === "") continue;
-        const nv = (k === "trucks" || k === "drivers") ? Number(v) : String(v).trim();
-        if (typeof nv === "number" && !Number.isFinite(nv)) continue;
+      for (const k of FIELDS) {
+        let nv = cand[k];
+        if (nv == null || nv === "" || (Array.isArray(nv) && !nv.length)) continue;
+        if (typeof nv === "string") nv = nv.trim();
+        if (["trucks", "drivers", "score", "segment"].includes(k)) { nv = Number(nv); if (!Number.isFinite(nv)) continue; }
         const cv = (cur as any)[k];
-        if (cv != null && String(cv).trim().toLowerCase() === String(nv).toLowerCase()) continue;
+        if (JSON.stringify(cv ?? null).toLowerCase() === JSON.stringify(nv).toLowerCase()) continue;
         set[k] = nv; changes.push({ field: k, from: cv, to: nv });
       }
       if (!changes.length) return toast.success("Already matches FMCSA/Motus");
       await patchLead(cur.id, { set });
       setStore("history", h => [...h, { leadId: cur.id, at: new Date().toISOString(), by: s.userName, changes }]);
-      await logActivity({ leadId: cur.id, type: "enrich", note: `Updated from FMCSA/Motus: ${changes.map(c => `${c.field} ${c.from ?? "-"} → ${c.to}`).join(", ")}` });
+      await logActivity({ leadId: cur.id, type: "enrich", note: `Updated from FMCSA/Motus: ${changes.filter(c => typeof c.to !== "object" && String(c.to).length < 40).map(c => `${c.field} ${c.from ?? "-"} → ${c.to}`).join(", ") || changes.map(c => c.field).join(", ")}` });
       toast.success(`Updated ${changes.length} field(s): ${changes.map(c => c.field).join(", ")}`);
     } catch (e: any) { toast.error(e.message); }
   }
