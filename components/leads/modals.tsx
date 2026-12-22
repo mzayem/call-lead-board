@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/app/toast";
 import { api, enrol, sendLeadEmail } from "@/lib/client";
+import { withSignature } from "@/lib/signature";
 import { useSettings, useStore, notifyChanged } from "@/lib/store";
 import { renderTemplate } from "@/lib/sequence";
 import { EQUIPMENT, EQUIP_LABEL, SCOPES, STAGES, STAGE_LABEL, STATE_NAMES } from "@/lib/constants";
@@ -44,8 +45,7 @@ export function BulkEmailModal({ open, onClose, resolve, preset }: BaseProps & {
     for (const l of leads) {
       if (stop.current) break;
       try {
-        const sig = settings.signature ? `\n\n--\n${settings.signature}` : "";
-        await sendLeadEmail(l, { to: l.email!, subject: renderTemplate(subject, l, settings.userName, settings.company), text: renderTemplate(body, l, settings.userName, settings.company) + sig });
+        await sendLeadEmail(l, { to: l.email!, subject: renderTemplate(subject, l, settings.userName, settings.company), ...withSignature(renderTemplate(body, l, settings.userName, settings.company), settings) });
         d++; setDone(d);
       } catch (e) { f++; setFail(f); if (/cap/i.test((e as Error).message)) { toast.error((e as Error).message); break; } }
       if (stop.current) break;

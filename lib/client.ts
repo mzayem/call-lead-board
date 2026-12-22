@@ -76,10 +76,10 @@ export async function nextDueLead(seqId: string): Promise<{ id: string; resumed:
 }
 export function emailsSentToday() { const l = getStore("emailLog"); return l.day === new Date().toDateString() ? l.sent : 0; }
 /** Send a real email via SMTP and apply side effects. Throws if the daily cap is reached. */
-export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string; text: string }) {
+export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string; text: string; html?: string }) {
   const s = getStore("settings");
   if (emailsSentToday() >= s.dailyEmailCap) throw new Error(`Daily email cap (${s.dailyEmailCap}) reached`);
-  const sent = await api<{ saved?: boolean; saveError?: string | null }>("/api/email/send", { method: "POST", json: { to: o.to, subject: o.subject, text: o.text } });
+  const sent = await api<{ saved?: boolean; saveError?: string | null }>("/api/email/send", { method: "POST", json: { to: o.to, subject: o.subject, text: o.text, html: o.html } });
   if (getStore("smtp").imapHost && sent.saved === false) toast.error(`Sent, but not saved to your Sent folder: ${sent.saveError ?? "unknown error"}`);
   setStore("emailLog", { day: new Date().toDateString(), sent: emailsSentToday() + 1 });
   const set: Record<string, unknown> = { lastActivityAt: new Date().toISOString() };

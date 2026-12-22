@@ -10,6 +10,7 @@ import { SelectField } from "@/components/app/select-field";
 import { toast } from "@/components/app/toast";
 import { confirmDialog } from "@/components/app/lead-bits";
 import { Section, Row, Seg, Check } from "./bits";
+import { RichSignature } from "./rich-signature";
 import type { Settings } from "@/lib/types";
 
 type Up = <K extends keyof Settings>(k: K, v: Settings[K]) => void;
@@ -87,7 +88,7 @@ export function MailSection() {
     <Row label="Send test to" htmlFor="m-to"><div className="flex gap-2"><Input id="m-to" type="email" placeholder="you@example.com" value={to} onChange={e => setTo(e.target.value)} /><Button size="sm" disabled={busy || !to || !ready} onClick={() => test(true)}>Send</Button></div></Row>
     <Row label="Daily email cap" hint="Warm-up: ramp 10 to 50 per day over a few weeks" htmlFor="m-cap"><Input id="m-cap" type="number" className="w-28" value={s.dailyEmailCap} onChange={e => up("dailyEmailCap", num(e.target.value))} /><p className="text-xs text-muted-foreground">Sent today: {sent} / {s.dailyEmailCap}</p></Row>
     <Row label="Seconds between bulk sends" htmlFor="m-sp"><Input id="m-sp" type="number" className="w-28" value={s.sendSpacingSec} onChange={e => up("sendSpacingSec", num(e.target.value))} /></Row>
-    <Row label="Signature" hint="Appended after a -- line" htmlFor="m-sig"><Textarea id="m-sig" rows={4} value={s.signature} onChange={e => up("signature", e.target.value)} /></Row>
+    <Row label="Signature" hint="Rich text. Appended after a -- line" htmlFor="m-sig"><RichSignature html={s.signatureHtml ?? ""} onChange={(h, t) => { up("signatureHtml", h); up("signature", t); }} /></Row>
     <Row label="Deliverability checklist"><ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
       <li>SPF, DKIM and DMARC records set for your sending domain</li><li>Warm up slowly; stay under your daily cap</li><li>Plain text, no tracking pixels, few links</li><li>Honour unsubscribes and bounces quickly</li></ul></Row>
   </Section>;

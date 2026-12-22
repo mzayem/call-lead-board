@@ -18,6 +18,8 @@ import type { Lead, Sequence, EmailTemplate } from "@/lib/types";
 import { toast } from "@/components/app/toast";
 import { confirmDialog } from "@/components/app/lead-bits";
 import { Field, Modal, Sel, isEmail, localTime } from "./ui";
+import { withSignature } from "@/lib/signature";
+import { SigPreview } from "@/components/settings/rich-signature";
 
 type Stats = { tags: { tag: string; count: number }[]; sequences: { id: string; name: string; enrolled: number; due: number }[]; due: number };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -40,7 +42,7 @@ function EmailCompose({ lead, seq, onClose }: { lead: Lead; seq?: Sequence; onCl
   const send = async () => {
     if (!isEmail(f.to)) return toast.error("Enter a valid email");
     setBusy(true);
-    try { await sendLeadEmail(lead, { to: f.to, subject: f.subject, text: settings.signature ? `${f.text}\n\n--\n${settings.signature}` : f.text }); toast.success("Email sent"); onClose(); }
+    try { await sendLeadEmail(lead, { to: f.to, subject: f.subject, ...withSignature(f.text, settings) }); toast.success("Email sent"); onClose(); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   return (
@@ -50,7 +52,7 @@ function EmailCompose({ lead, seq, onClose }: { lead: Lead; seq?: Sequence; onCl
         <Field label="To"><Input value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></Field>
         <Field label="Subject"><Input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} /></Field>
         <Field label="Body"><Textarea rows={9} className="min-h-44" value={f.text} onChange={e => setF({ ...f, text: e.target.value })} /></Field>
-        {settings.signature && <pre className="text-xs text-muted-foreground">{`--\n${settings.signature}`}</pre>}
+        {settings.signature && <SigPreview text={settings.signature} html={settings.signatureHtml} />}
       </div>
       <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={send}>{busy ? "Sending..." : "Send"}</Button></div>
     </Modal>
@@ -170,7 +172,7 @@ export function RunningTab() {
         else {
           try {
             const text = renderTemplate(tpl.body, l, settings.userName, settings.company);
-            await sendLeadEmail(l, { to: l.email!.trim(), subject: renderTemplate(tpl.subject, l, settings.userName, settings.company), text: settings.signature ? `${text}\n\n--\n${settings.signature}` : text }); sent++;
+            await sendLeadEmail(l, { to: l.email!.trim(), subject: renderTemplate(tpl.subject, l, settings.userName, settings.company), ...withSignature(text, settings) }); sent++;
           } catch (e) { skipped++; toast.error(`${l.company}: ${(e as Error).message}`); }
           if (i < todo.length - 1 && !stopRef.current) {
             const ms = settings.sendSpacingSec * 1000 * (0.7 + Math.random() * 0.6);

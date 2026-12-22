@@ -26,7 +26,7 @@ export type ResearchLink = { label: string; url: string };
 export type Settings = {
   userName: string; company: string; punchLine: string; theme: "dark"|"cream"; timezone: string; // "auto" or IANA
   dialer: "copy"|"tel"|"gvoice"|"custom"; dialerTemplate: string; autoDialNext: boolean;
-  activeSequenceId: string|null; signature: string; dailyEmailCap: number; dailyCallCap: number; sendSpacingSec: number;
+  activeSequenceId: string|null; signature: string; signatureHtml?: string; dailyEmailCap: number; dailyCallCap: number; sendSpacingSec: number;
   remindMinutes: number; commissionRate: number; askSequenceAfterImport: boolean;
   researchLinks: ResearchLink[];
   spotRates: { van: number|null; reefer: number|null; flatbed: number|null; asOf?: string };

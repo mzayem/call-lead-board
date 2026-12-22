@@ -16,6 +16,8 @@ import { SelectField } from "@/components/app/select-field";
 import { StagePill, confirmDialog } from "@/components/app/lead-bits";
 import { toast } from "@/components/app/toast";
 import { Rail } from "./rail";
+import { withSignature } from "@/lib/signature";
+import { SigPreview } from "@/components/settings/rich-signature";
 import { CopyBtn, PriorityBadge, callWindow } from "@/components/leads/lead-intel";
 import { Tabs, type Ctx } from "./tabs";
 
@@ -95,18 +97,32 @@ export default function LeadRecord({ id }: { id: string }) {
     const cur = leadRef.current; if (!cur) return;
     if (!cur.dotNumber) return toast.error("Add a DOT number first");
     try {
-      const j = await api<any>(`/api/fmcsa?dot=${encodeURIComponent(cur.dotNumber)}`);
-      const r = j?.carrier ?? j?.result ?? j?.results?.[0] ?? j ?? {};
-      const pick = (...k: string[]) => { for (const x of k) if (r[x] != null && r[x] !== "") return r[x]; return undefined; };
-      const cand: Record<string, unknown> = { company: pick("company", "legalName", "legal_name"), ownerName: pick("ownerName", "officer", "company_officer_1"), phone: pick("phone"), email: pick("email", "email_address"),
-        state: pick("state", "phy_state"), city: pick("city", "phy_city"), zip: pick("zip", "phy_zip"), mcNumber: pick("mcNumber", "mc"), trucks: pick("trucks", "power_units"), authorityDate: pick("authorityDate", "add_date") };
+      const dot = encodeURIComponent(cur.dotNumber);
+      const [fm, mo] = await Promise.allSettled([api<any>(`/api/fmcsa?dot=${dot}`), api<any>(`/api/motus/${dot}`)]);
+      const r = fm.status === "fulfilled" ? (fm.value?.results?.[0] ?? null) : null;
+      const m = mo.status === "fulfilled" && mo.value?.status === "ok" ? mo.value : null;
+      if (!r && !m) throw new Error(fm.status === "rejected" ? fm.reason?.message ?? "FMCSA lookup failed" : "Carrier not found in FMCSA or Motus");
+      const off = m?.officers?.[0]?.name as string | undefined;
+      // Motus (live) wins over the FMCSA census where it has a value; either overwrites what is on the lead.
+      const cand: Record<string, unknown> = {
+        company: r?.company ?? m?.legalName, ownerName: off ?? r?.ownerName, phone: r?.phone ?? m?.phones?.[0], email: m?.email ?? r?.email,
+        state: m?.state ?? r?.state, city: r?.city ?? m?.city, zip: m?.zip ?? r?.zip, mcNumber: r?.mcNumber ?? m?.mcs?.[0]?.mc,
+        trucks: r?.trucks, drivers: m?.drivers ?? r?.drivers, authorityDate: r?.authorityDate,
+      };
       const set: Record<string, unknown> = {}; const changes: { field: string; from: unknown; to: unknown }[] = [];
-      for (const [k, v] of Object.entries(cand)) { const cv = (cur as any)[k]; if (v !== undefined && (cv == null || cv === "")) { set[k] = k === "trucks" ? Number(v) : String(v); changes.push({ field: k, from: cv, to: set[k] }); } }
-      if (!changes.length) return toast.success("Nothing new to fill");
+      for (const [k, v] of Object.entries(cand)) {
+        if (v == null || v === "") continue;
+        const nv = (k === "trucks" || k === "drivers") ? Number(v) : String(v).trim();
+        if (typeof nv === "number" && !Number.isFinite(nv)) continue;
+        const cv = (cur as any)[k];
+        if (cv != null && String(cv).trim().toLowerCase() === String(nv).toLowerCase()) continue;
+        set[k] = nv; changes.push({ field: k, from: cv, to: nv });
+      }
+      if (!changes.length) return toast.success("Already matches FMCSA/Motus");
       await patchLead(cur.id, { set });
       setStore("history", h => [...h, { leadId: cur.id, at: new Date().toISOString(), by: s.userName, changes }]);
-      await logActivity({ leadId: cur.id, type: "enrich", note: `Filled: ${changes.map(c => c.field).join(", ")}` });
-      toast.success(`Filled ${changes.length} field(s)`);
+      await logActivity({ leadId: cur.id, type: "enrich", note: `Updated from FMCSA/Motus: ${changes.map(c => `${c.field} ${c.from ?? "-"} → ${c.to}`).join(", ")}` });
+      toast.success(`Updated ${changes.length} field(s): ${changes.map(c => c.field).join(", ")}`);
     } catch (e: any) { toast.error(e.message); }
   }
   async function del() {
@@ -242,8 +258,7 @@ function EmailPanel({ lead, templates, defaultTpl, userName, company, signature,
     if (!to.trim()) return toast.error("Recipient required");
     setBusy(true);
     try {
-      const text = signature.trim() ? `${f.body}\n-- \n${signature}` : f.body;
-      await sendLeadEmail(lead, { to: to.trim(), subject: f.subject, text });
+      await sendLeadEmail(lead, { to: to.trim(), subject: f.subject, ...withSignature(f.body, { signature, signatureHtml: getStore("settings").signatureHtml }) });
       toast.success("Email sent");
       if (next && queue) await advance(); else onDone();
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
@@ -254,7 +269,7 @@ function EmailPanel({ lead, templates, defaultTpl, userName, company, signature,
       <Input aria-label="To" value={to} onChange={e => setTo(e.target.value)} placeholder="To" />
       <Input aria-label="Subject" value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="Subject" />
       <Textarea aria-label="Body" className="min-h-40" value={f.body} onChange={e => setF({ ...f, body: e.target.value })} />
-      {signature.trim() && <pre className="whitespace-pre-wrap text-xs text-muted-foreground">{`-- \n${signature}`}</pre>}
+      {signature.trim() && <SigPreview text={signature} html={getStore("settings").signatureHtml} />}
       <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => send(false)}>{busy ? "Sending..." : "Send"}</Button>{queue && <Button size="sm" variant="secondary" disabled={busy} onClick={() => send(true)}>Send &amp; next</Button>}{queue && <Button size="sm" variant="ghost" onClick={advance}>Skip</Button>}</div>
     </div>
   );

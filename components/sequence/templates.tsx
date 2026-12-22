@@ -10,6 +10,7 @@ import { renderTemplate } from "@/lib/sequence";
 import type { EmailTemplate } from "@/lib/types";
 import { toast } from "@/components/app/toast";
 import { confirmDialog } from "@/components/app/lead-bits";
+import { SigPreview } from "@/components/settings/rich-signature";
 import { Field, Modal, insertAt, MERGE_FIELDS, SAMPLE_LEAD } from "./ui";
 
 export function TemplateEditor({ tpl, onClose }: { tpl: EmailTemplate | null; onClose: () => void }) {
@@ -46,7 +47,7 @@ export function TemplateEditor({ tpl, onClose }: { tpl: EmailTemplate | null; on
           <div className="mb-1 text-xs uppercase text-muted-foreground">Preview (sample lead)</div>
           <div className="font-medium">{renderTemplate(t.subject, SAMPLE_LEAD, disp, settings.company)}</div>
           <pre className="mt-2 whitespace-pre-wrap font-sans">{renderTemplate(t.body, SAMPLE_LEAD, disp, settings.company)}</pre>
-          {settings.signature && <pre className="mt-2 whitespace-pre-wrap font-sans text-muted-foreground">{`--\n${settings.signature}`}</pre>}
+          {settings.signature && <div className="mt-2"><SigPreview text={settings.signature} html={settings.signatureHtml} /></div>}
         </div>
       </div>
       <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></div>
