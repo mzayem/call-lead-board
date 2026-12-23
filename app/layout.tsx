@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Dispatch Desk",
-  description: "Carrier outreach CRM for truck dispatchers",
+  description: "Carriers outreach CRM for truck dispatchers",
   manifest: "/manifest.webmanifest",
 };
 export const viewport: Viewport = { themeColor: "#f97316" };
