@@ -3,7 +3,7 @@ import { toast } from "@/components/app/toast";
 import type { Lead, Activity, Sequence } from "./types";
 import { getStore, setStore, notifyChanged } from "./store";
 import { isConnect } from "./constants";
-import { advancePatch, currentAction, donePatch, enrolPatch, endOfDay, startOfDay, STOP_DISPOSITIONS } from "./sequence";
+import { advancePatch, currentAction, donePatch, dueDate, enrolPatch, flatten, endOfDay, startOfDay, STOP_DISPOSITIONS } from "./sequence";
 
 export async function api<T = any>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   // SMTP settings live in this browser, so email requests carry them.
@@ -106,6 +106,33 @@ export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string
   if (seq && currentAction(seq, lead)?.kind === "email") { const a = advancePatch(seq, lead); Object.assign(set, a.set); addTags.push(...a.addTags); }
   await logActivity({ leadId: lead.id, type: "email", subject: o.subject, body: o.text });
   return patchLead(lead.id, { set, inc: { emailCount: 1 }, addTags });
+}
+/** Re-date every running lead against the current calendar (after days off change). Returns how many moved. */
+export async function resyncDueDates(): Promise<number> {
+  let moved = 0;
+  const today = startOfDay(new Date());
+  for (const seq of getStore("sequences")) {
+    const acts = flatten(seq);
+    const byDue = new Map<string, string[]>();
+    for (let page = 1; ; page++) {
+      const r = await api<{ rows: Lead[]; total: number; per: number }>(`/api/leads?${toQuery({ sequenceId: seq.id, per: 150, page })}`);
+      for (const l of r.rows) {
+        const next = acts[l.stepIndex ?? 0];
+        if (!next || !l.nextDueAt) continue;
+        let due = dueDate(l.sequenceStart ? new Date(l.sequenceStart) : new Date(l.nextDueAt), next.day, seq.countWeekends);
+        if (due < today) due = today;
+        if (startOfDay(new Date(l.nextDueAt)).getTime() === due.getTime()) continue;
+        const k = due.toISOString(); byDue.set(k, [...(byDue.get(k) ?? []), l.id]);
+      }
+      if (page * r.per >= r.total || !r.rows.length) break;
+    }
+    for (const [iso, ids] of byDue) {
+      for (let i = 0; i < ids.length; i += 500) await api("/api/leads/bulk", { method: "PATCH", json: { ids: ids.slice(i, i + 500), set: { nextDueAt: iso } } });
+      moved += ids.length;
+    }
+  }
+  if (moved) notifyChanged();
+  return moved;
 }
 export async function enrol(ids: string[], seq: Sequence, start = new Date()) {
   const e = enrolPatch(seq, start);

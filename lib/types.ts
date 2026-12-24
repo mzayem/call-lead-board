@@ -33,6 +33,10 @@ export type Settings = {
   manualDiesel: number|null;
   loadsPerTruck: Record<string, number>;
   callbackPhone: string; hiddenCards: string[]; sidebarCollapsed: boolean;
+  /** Days that count toward a sequence: 0=Sun..6=Sat. */
+  workDays: number[];
+  /** Days off (YYYY-MM-DD, local). They never count as a sequence day. */
+  holidays: { date: string; name?: string }[];
 };
 export type SmtpConfig = { host: string; port: number; secure: boolean; user: string; pass: string; from: string; imapHost?: string; imapPort?: number };
 export type SavedFilter ={ name: string; scope: string; query: string };

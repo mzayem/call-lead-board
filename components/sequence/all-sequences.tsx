@@ -71,7 +71,7 @@ function Builder({ seq, onClose }: { seq: Sequence; onClose: () => void }) {
   const rel = (s: SeqStep, i: number) => {
     if (i === 0) return "Day the lead is added";
     const diff = s.day - firstDay;
-    return `${diff} ${d.countWeekends ? "" : "working "}day${diff === 1 ? "" : "s"} after Day ${firstDay}`;
+    return `${diff} ${d.countWeekends ? "calendar " : "working "}day${diff === 1 ? "" : "s"} after Day ${firstDay}`;
   };
   const addBetween = (i: number) => {
     const a = steps[i].day, b = steps[i + 1].day; const day = Math.min(30, Math.floor((a + b) / 2) || a + 1);
@@ -88,7 +88,8 @@ function Builder({ seq, onClose }: { seq: Sequence; onClose: () => void }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Name" className="w-64"><Input value={d.name} onChange={e => setD({ ...d, name: e.target.value })} /></Field>
-        <label className="flex items-center gap-1.5 text-sm"><Switch size="sm" checked={d.countWeekends} onCheckedChange={v => setD({ ...d, countWeekends: v })} />Count weekends</label>
+        <label className="flex items-center gap-1.5 text-sm"><Switch size="sm" checked={d.countWeekends} onCheckedChange={v => setD({ ...d, countWeekends: v })} />Count every day (ignore days off)</label>
+        <a href="/settings#sec-calendar" target="_blank" rel="noreferrer" className="text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground">Weekends &amp; holidays…</a>
         <label className="flex items-center gap-1.5 text-sm"><Switch size="sm" checked={d.showTalkTrack} onCheckedChange={v => setD({ ...d, showTalkTrack: v })} />Show talk track</label>
         <Button variant="outline" size="sm" onClick={() => setD({ ...d, steps: structuredClone(PRESET_SEQUENCES[0].steps) })}>Use the 14-day plan</Button>
         <div className="ml-auto text-sm text-muted-foreground">{sequenceSummary({ ...d, steps })}</div>

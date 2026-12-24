@@ -18,6 +18,7 @@ export const DEFAULTS = {
     ],
     spotRates: { van: null, reefer: null, flatbed: null }, manualDiesel: null, loadsPerTruck: {},
     callbackPhone: "(214) 506-0853", hiddenCards: [], sidebarCollapsed: false,
+    workDays: [1, 2, 3, 4, 5], holidays: [],
   } as Settings,
   // Own key so the password stays out of exportAll/importAll.
   smtp: { host: "", port: 465, secure: true, user: "", pass: "", from: "", imapHost: "", imapPort: 993 } as SmtpConfig,

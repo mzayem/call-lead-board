@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { useSettings, exportAll, importAll, clearAll, usageKB, useStore, smtpReady, smtpFrom } from "@/lib/store";
-import { api, emailsSentToday } from "@/lib/client";
+import { api, emailsSentToday, resyncDueDates } from "@/lib/client";
 import { STATE_NAMES, TZ_IANA } from "@/lib/constants";
 import { SelectField } from "@/components/app/select-field";
 import { toast } from "@/components/app/toast";
@@ -44,6 +44,82 @@ export function TimezoneSection() {
   return <Section id="timezone" title="Time zone">
     <Row label="Your time zone" htmlFor="tz"><SelectField id="tz" value={s.timezone} onChange={v => up("timezone", v)}
       options={zones.map(z => ({ value: z, label: z === "auto" ? `Auto (${Intl.DateTimeFormat().resolvedOptions().timeZone})` : z }))} /></Row>
+  </Section>;
+}
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+/** nth (1-based) weekday of a month; n = -1 for the last one. */
+function nthDow(y: number, m: number, dow: number, n: number) {
+  if (n > 0) { const first = new Date(y, m - 1, 1).getDay(); return 1 + ((dow - first + 7) % 7) + (n - 1) * 7; }
+  const last = new Date(y, m, 0); return last.getDate() - ((last.getDay() - dow + 7) % 7);
+}
+const usHolidays = (y: number) => [
+  { date: iso(y, 1, 1), name: "New Year's Day" }, { date: iso(y, 1, nthDow(y, 1, 1, 3)), name: "Martin Luther King Jr. Day" },
+  { date: iso(y, 2, nthDow(y, 2, 1, 3)), name: "Presidents' Day" }, { date: iso(y, 5, nthDow(y, 5, 1, -1)), name: "Memorial Day" },
+  { date: iso(y, 6, 19), name: "Juneteenth" }, { date: iso(y, 7, 4), name: "Independence Day" },
+  { date: iso(y, 9, nthDow(y, 9, 1, 1)), name: "Labor Day" }, { date: iso(y, 10, nthDow(y, 10, 1, 2)), name: "Columbus Day" },
+  { date: iso(y, 11, 11), name: "Veterans Day" }, { date: iso(y, 11, nthDow(y, 11, 4, 4)), name: "Thanksgiving" },
+  { date: iso(y, 12, 25), name: "Christmas Day" },
+];
+export function CalendarSection() {
+  const [s, up] = useUp();
+  const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [name, setName] = useState("");
+  const year = new Date().getFullYear();
+  const holidays = [...(s.holidays ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  const today = new Date().toISOString().slice(0, 10);
+  const calKey = JSON.stringify([s.workDays, holidays.map(h => h.date)]);
+  const lastKey = useRef(calKey);
+  // Re-date running leads shortly after the calendar changes, so Day N always means the Nth counting day.
+  useEffect(() => {
+    if (lastKey.current === calKey) return;
+    lastKey.current = calKey;
+    const t = setTimeout(() => { resyncDueDates().then(n => { if (n) toast.success(`${n} running lead${n === 1 ? "" : "s"} re-dated for the new calendar`); }).catch(e => toast.error((e as Error).message)); }, 800);
+    return () => clearTimeout(t);
+  }, [calKey]);
+  const toggleDay = (d: number) => {
+    const has = s.workDays.includes(d);
+    if (has && s.workDays.length === 1) return toast.error("Keep at least one working day");
+    up("workDays", has ? s.workDays.filter(x => x !== d) : [...s.workDays, d].sort());
+  };
+  const addDays = (list: { date: string; name?: string }[]) => {
+    const have = new Set(holidays.map(h => h.date));
+    const fresh = list.filter(h => !have.has(h.date));
+    if (fresh.length) up("holidays", [...holidays, ...fresh]);
+    return fresh.length;
+  };
+  function addRange() {
+    if (!from) return toast.error("Pick a date");
+    const end = to && to >= from ? to : from;
+    const out: { date: string; name?: string }[] = [];
+    const d = new Date(from + "T00:00:00");
+    for (let n = 0; n < 366 && iso(d.getFullYear(), d.getMonth() + 1, d.getDate()) <= end; n++, d.setDate(d.getDate() + 1)) out.push({ date: iso(d.getFullYear(), d.getMonth() + 1, d.getDate()), name: name.trim() || undefined });
+    addDays(out); setFrom(""); setTo(""); setName("");
+  }
+  return <Section id="calendar" title="Calendar & days off">
+    <p className="text-xs text-muted-foreground">Only working days that are not holidays count as a sequence day. A lead added on Friday (Day 1) is on Day 2 on Monday. Running leads are re-dated automatically when you change this. A sequence can opt out with "Count every day".</p>
+    <Row label="Working days">
+      <div className="flex flex-wrap gap-3">{[1, 2, 3, 4, 5, 6, 0].map(d => <Check key={d} label={DOW[d]} checked={s.workDays.includes(d)} onChange={() => toggleDay(d)} />)}</div>
+    </Row>
+    <Row label="Add day(s) off" hint="Leave the end date empty for a single day">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs">From<Input type="date" className="mt-1 w-40" value={from} onChange={e => setFrom(e.target.value)} /></label>
+        <label className="text-xs">To (optional)<Input type="date" className="mt-1 w-40" value={to} min={from} onChange={e => setTo(e.target.value)} /></label>
+        <label className="text-xs">Name<Input className="mt-1 w-44" placeholder="e.g. Vacation" value={name} onChange={e => setName(e.target.value)} /></label>
+        <Button size="sm" onClick={addRange}>Add</Button>
+      </div>
+    </Row>
+    <Row label="US holidays" hint="Adds the federal holidays for a year">
+      <div className="flex flex-wrap gap-2">{[year, year + 1].map(y => <Button key={y} size="sm" variant="outline" onClick={() => { const n = addDays(usHolidays(y)); toast.success(n ? `Added ${n} holidays for ${y}` : `${y} holidays already added`); }}>Add {y}</Button>)}</div>
+    </Row>
+    <Row label="Days off" hint={holidays.length ? `${holidays.length} total` : undefined}>
+      {holidays.length === 0 ? <p className="text-sm text-muted-foreground">None yet.</p> :
+        <ul className="max-h-64 space-y-1 overflow-auto pr-1">{holidays.map(h => (
+          <li key={h.date} className={`flex items-center gap-2 text-sm ${h.date < today ? "opacity-50" : ""}`}>
+            <span className="w-40 tabular-nums">{new Date(h.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</span>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{h.name}</span>
+            <Button size="xs" variant="ghost" aria-label={`Remove ${h.date}`} onClick={() => up("holidays", holidays.filter(x => x.date !== h.date))}>Remove</Button>
+          </li>))}</ul>}
+    </Row>
   </Section>;
 }
 export function DialerSection() {
@@ -219,6 +295,7 @@ export const SETTINGS_SECTIONS: { id: string; title: string; keywords: string; C
   { id: "profile", title: "Profile", keywords: "name company punch line commission dispatcher", C: ProfileSection },
   { id: "appearance", title: "Appearance", keywords: "theme dark cream light", C: AppearanceSection },
   { id: "timezone", title: "Time zone", keywords: "timezone clock", C: TimezoneSection },
+  { id: "calendar", title: "Calendar & days off", keywords: "holiday holidays weekend working days christmas vacation sequence day count", C: CalendarSection },
   { id: "dialer", title: "Dialer", keywords: "call tel google voice auto dial cap", C: DialerSection },
   { id: "mail", title: "Mail", keywords: "smtp email test cap signature warm-up spacing deliverability", C: MailSection },
   { id: "followups", title: "Follow-ups", keywords: "reminder notification desktop", C: FollowUpsSection },

@@ -15,15 +15,29 @@ export function flatten(seq: Sequence): Action[] {
 }
 export const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 export const endOfDay = (d: Date) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x; };
-const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Due date of day N (1-based). Weekends off: count only Mon–Fri; a weekend start rolls to Monday. */
-export function dueDate(start: Date, day: number, countWeekends: boolean): Date {
+export type Calendar = { workDays: number[]; holidays: string[] };
+const DEFAULT_CAL: Calendar = { workDays: [1, 2, 3, 4, 5], holidays: [] };
+/** The company calendar from Settings (working weekdays + holidays). */
+export function getCalendar(): Calendar {
+  try {
+    if (typeof window === "undefined") return DEFAULT_CAL;
+    const s = getStore("settings");
+    const workDays = Array.isArray(s.workDays) && s.workDays.length ? s.workDays : DEFAULT_CAL.workDays;
+    return { workDays, holidays: (s.holidays ?? []).map(h => h.date) };
+  } catch { return DEFAULT_CAL; }
+}
+const isOff = (d: Date, c: Calendar) => !c.workDays.includes(d.getDay()) || c.holidays.includes(dayKey(d));
+
+/** Due date of day N (1-based). Only working days that are not holidays count; a start on a day off rolls to the next working day.
+ *  countAll (the sequence's "count every day" override) ignores the calendar entirely. */
+export function dueDate(start: Date, day: number, countAll: boolean, cal: Calendar = getCalendar()): Date {
   const d = startOfDay(start);
-  if (countWeekends) { d.setDate(d.getDate() + day - 1); return d; }
-  while (isWeekend(d)) d.setDate(d.getDate() + 1);
+  if (countAll) { d.setDate(d.getDate() + day - 1); return d; }
+  while (isOff(d, cal)) d.setDate(d.getDate() + 1);
   let left = day - 1;
-  while (left > 0) { d.setDate(d.getDate() + 1); if (!isWeekend(d)) left--; }
+  while (left > 0) { d.setDate(d.getDate() + 1); if (!isOff(d, cal)) left--; }
   return d;
 }
 const fmtTag = (d: Date) => `${String(d.getDate()).padStart(2, "0")}-${d.toLocaleString("en-US", { month: "short" })}-${String(d.getFullYear()).slice(2)}`;
