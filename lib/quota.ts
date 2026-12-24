@@ -29,18 +29,22 @@ export async function setLimit(kind: QuotaKind, value: number) {
   await db.quota.upsert({ where: { key: limitKey(kind) }, create: { key: limitKey(kind), value: v }, update: { value: v } });
 }
 
-/** Atomically take up to `n` from today's allowance. Returns how many were granted (0..n). */
+/** Add up to `n` to today's usage, never past the limit. Returns how many were granted (0..n). */
 export async function consume(kind: QuotaKind, n: number): Promise<number> {
   if (n <= 0) return 0;
-  const { limit } = await getUsage(kind);
   const key = usedKey(kind);
-  await db.quota.createMany({ data: [{ key, value: 0 }], skipDuplicates: true });
   // FOR UPDATE makes concurrent requests take turns, so the cap cannot be overshot.
-  const rows = await db.$queryRaw<{ granted: number }[]>`
-    UPDATE "Quota" q SET value = GREATEST(q.value, LEAST(q.value + ${n}::int, ${limit}::int))
+  const take = () => db.$queryRaw<{ granted: number }[]>`
+    UPDATE "Quota" q SET value = GREATEST(q.value, LEAST(q.value + ${n}::int,
+      COALESCE((SELECT value FROM "Quota" WHERE key = ${limitKey(kind)}), ${QUOTA_DEFAULTS[kind]}::int)))
     FROM (SELECT value AS before FROM "Quota" WHERE key = ${key} FOR UPDATE) o
     WHERE q.key = ${key}
     RETURNING q.value - o.before AS granted`;
+  let rows = await take(); // one command; only the first use of the day needs the row created
+  if (!rows.length) {
+    await db.quota.createMany({ data: [{ key, value: 0 }], skipDuplicates: true });
+    rows = await take();
+  }
   return Number(rows[0]?.granted ?? 0);
 }
 

@@ -61,6 +61,7 @@ export function QuickBar({ f, set, tags, quick, saved, onSave, onApplySaved, onD
   return (
     <div className="flex flex-wrap items-center gap-2">
       {quick.includes("q") && <Input className="h-7 w-56 text-xs" aria-label="Find by MC, DOT, name or phone" placeholder="Find MC, DOT, name, phone" value={q} onChange={e => typeQ(e.target.value)} />}
+      <Button size="sm" variant={f.interested === "1" ? "default" : "outline"} aria-pressed={f.interested === "1"} title="Replied, tagged Interested, or asked for a call back" onClick={() => set({ interested: f.interested === "1" ? "" : "1" })}>Interested</Button>
       {quick.includes("priority") && <MultiPick label="Priority" options={PRIO_OPTS} value={csv(f.priority)} onChange={v => set({ priority: v.join(",") })} />}
       {quick.includes("ages") && <MultiPick label="Authority age" options={ageOpts} value={csv(f.ages)} onChange={v => set({ ages: v.join(",") })} />}
       {quick.includes("states") && <MultiPick label="State" searchable options={stateOpts} value={csv(f.states)} onChange={v => set({ states: v.join(",") })} />}
@@ -101,7 +102,7 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 export function SidePanel({ f, set, tags, owners, scope, onClose, onReset }: { f: F; set: (p: F) => void; tags: { tag: string; count: number }[]; owners: string[]; scope: string; onClose: () => void; onReset: () => void }) {
   const [d, setD] = useState<F>(f);
   const up = (p: F) => setD(x => ({ ...x, ...p }));
-  const stageOpts = (SCOPES[scope] ?? []).map(v => ({ v, l: STAGE_LABEL[v] }));
+  const stageOpts = (scope === "accounts" ? STAGES : SCOPES[scope] ?? []).map(v => ({ v, l: STAGE_LABEL[v] }));
   return (
     <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-border bg-card p-3" aria-label="Filters">
       <div className="flex items-center justify-between"><h2 className="font-medium">Filters <span className="text-xs text-muted-foreground">(match all)</span></h2><Button variant="ghost" size="icon-xs" aria-label="Close filters" onClick={onClose}><X /></Button></div>

@@ -26,6 +26,24 @@ export const logActivity = async (a: Partial<Activity> & { leadId: string; type:
 export const toQuery = (o: Record<string, unknown>) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length)) p.set(k, Array.isArray(v) ? v.join(",") : String(v)); return p.toString(); };
 export const seqFor = (id?: string | null): Sequence | undefined => getStore("sequences").find(s => s.id === id);
 
+/** Log an email or text. Anything other than "sent" means the carrier answered. */
+export async function logMessage(lead: Lead, opts: { type: "email" | "text"; result: string; note?: string }) {
+  const answered = opts.result !== "sent";
+  const set: Record<string, unknown> = { lastActivityAt: new Date().toISOString() };
+  const addTags = ["Contacted", opts.type === "email" ? "Emailed" : "Texted"];
+  if (answered) {
+    set.status = "connected";
+    addTags.push("Replied");
+    if (opts.result === "interested") addTags.push("Interested");
+    if (opts.result === "not_interested" && lead.stage === "prospect") set.stage = "cool_off";
+    // they answered, so stop sending the automatic sequence
+    const seq = seqFor(lead.sequenceId);
+    if (seq) { const d = donePatch(seq); Object.assign(set, d.set); addTags.push(...d.addTags); }
+  }
+  await logActivity({ leadId: lead.id, type: opts.type, disposition: opts.result, note: opts.note });
+  return patchLead(lead.id, { set, addTags });
+}
+
 /** Log a call and apply every side effect from the spec. Returns the updated lead. */
 export async function logCall(lead: Lead, opts: { disposition: string; note?: string }) {
   const connect = isConnect(opts.disposition);

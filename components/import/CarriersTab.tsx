@@ -26,7 +26,7 @@ const CARGO = ["dry_van", "reefer", "flatbed", "step_deck", "car_hauler", "tanke
 const FLEET = [["", "Any"], ["1", "<= 1"], ["2", "<= 2"], ["5", "<= 5"], ["10", "<= 10"], ["25", "<= 25"]];
 const LIMITS = ["25", "50", "100", "250", "500"];
 const PITCH_LIMITS = ["25", "50", "100", "250"];
-const SEGMENTS: [string, string][] = [["all", "All 1-3 (recommended)"], ["1", "1 New authority"], ["2", "2 New in field"], ["3", "3 Established underused"], ["4", "4 Larger fleets (last)"]];
+const SEGMENTS: [string, string][] = [["all", "Recommended"], ["1", "1 New authority"], ["2", "2 New in field"], ["3", "3 Established underused"], ["4", "4 Larger fleets (last)"]];
 type Counts = { byPriority?: Record<string, number>; bySegment?: Record<string, number>; byEquipment?: Record<string, number> };
 
 const pickLead = (r: Row) => {
@@ -60,7 +60,7 @@ export default function CarriersTab() {
   const [stats, setStats] = useState<[string, number][]>([]);
   // pitchable leads (brief) mode
   const [seg, setSeg] = useState("all"); const [pLimit, setPLimit] = useState("100");
-  const [verify, setVerify] = useState(true); const [mix, setMix] = useState(true);
+  const [verify, setVerify] = useState(true); const [live, setLive] = useState(false); const [mix, setMix] = useState(true); const [older, setOlder] = useState(false);
   const [adv, setAdv] = useState(false);
   const [counts, setCounts] = useState<Counts | null>(null); const [banner, setBanner] = useState(""); const [open, setOpen] = useState<Set<number>>(new Set());
   const [pitched, setPitched] = useState(false);
@@ -103,7 +103,7 @@ export default function CarriersTab() {
       const r = j.rows ?? []; setRows(r); setCounts(j.counts ?? null);
       if (j.motusCapped) toast.info("Daily Motus check limit reached, so fewer leads were verified.");
       if (j.quota && j.quota.remaining === 0) toast.info(`Daily fetch limit reached: got ${j.quota.granted} of ${j.quota.requested} requested.`);
-      if (isPitch && q.verify === "motus") {
+      if (isPitch && q.verify !== "off") {
         const unv = r.filter(x => x.motus === "unverified").length;
         if (j.motusFailures || unv || (r.length > 0 && j.verifiedCount === 0)) setBanner(`Motus could not verify ${unv || j.motusFailures || "some"} lead(s) (rate limited or unavailable). Unverified rows are marked; their MC status may be out of date. Try again later or turn off verification.`);
       }
@@ -114,7 +114,7 @@ export default function CarriersTab() {
     } finally { setFinding(false); loadUsage(); }
   }
   function findPitch() {
-    const q: Record<string, unknown> = { segment: seg, limit: pLimit, verify: verify ? "motus" : "off", mix: mix ? 1 : 0 };
+    const q: Record<string, unknown> = { segment: seg, limit: pLimit, verify: verify ? (live ? "motus" : "fast") : "off", mix: mix ? 1 : 0, older: older ? 1 : 0 };
     if (f.states.length) q.states = f.states;
     if (f.cargo.length) q.cargo = f.cargo;
     if (f.hasEmail) q.hasEmail = true;
@@ -204,9 +204,11 @@ export default function CarriersTab() {
           <div className="flex flex-wrap gap-x-4 gap-y-3 items-end text-sm">
             <div className="grid gap-1"><Label className="text-xs text-muted-foreground">Segment</Label><Sel label="Segment" value={seg} onChange={setSeg} options={SEGMENTS.map(([v, l]) => ({ value: v, label: l }))} /></div>
             <div className="grid gap-1"><Label className="text-xs text-muted-foreground">How many</Label><Sel label="How many" value={pLimit} onChange={setPLimit} options={PITCH_LIMITS.map(l => ({ value: l, label: l }))} /></div>
-            <label className="flex items-center gap-2"><Switch checked={verify} onCheckedChange={setVerify} aria-label="Verify in Motus" />Verify in Motus <span className="text-xs text-muted-foreground">(slower, ~1 s per lead)</span></label>
+            <label className="flex items-center gap-2"><Switch checked={older} onCheckedChange={setOlder} disabled={seg !== "all"} aria-label="Include older potential leads" />Include older potential leads</label>
+            <label className="flex items-center gap-2"><Switch checked={verify} onCheckedChange={setVerify} aria-label="Verify authority" />Verify authority <span className="text-xs text-muted-foreground">(fast, FMCSA daily data)</span></label>
+            {verify && <label className="flex items-center gap-2"><Switch checked={live} onCheckedChange={setLive} aria-label="Live Motus check" />Live Motus check <span className="text-xs text-muted-foreground">(slow, also checks out-of-service)</span></label>}
             <label className="flex items-center gap-2"><Switch checked={mix} onCheckedChange={setMix} aria-label="Balance equipment mix" />Balance equipment mix</label>
-            <Button size="sm" onClick={findPitch} disabled={finding || locked || (verify && usage?.motus.remaining === 0)}>{finding ? (verify ? "Searching and verifying..." : "Searching...") : "Find pitchable leads"}</Button>
+            <Button size="sm" onClick={findPitch} disabled={finding || locked || (verify && live && usage?.motus.remaining === 0)}>{finding ? (verify ? "Searching and verifying..." : "Searching...") : "Find pitchable leads"}</Button>
           </div>
           <div>
             <Button variant="ghost" size="sm" className="gap-1 px-1" aria-expanded={adv} onClick={() => setAdv(v => !v)}>{adv ? <ChevronDown /> : <ChevronRight />}Advanced filters</Button>

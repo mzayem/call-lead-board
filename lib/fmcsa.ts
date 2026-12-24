@@ -203,11 +203,11 @@ export function toSoql(p: Record<string, string>): string {
 
 const REQUEST_TIMEOUT_MS = 280_000; // sorted or sparse queries can take minutes
 
-/** One POST to the v3 query endpoint. v3 requires an app token. */
-export async function censusRequest(query: string): Promise<CensusRow[]> {
+/** One POST to a v3 query endpoint. v3 requires an app token. */
+async function censusRequest(query: string, endpoint: string): Promise<CensusRow[]> {
   const token = process.env.SOCRATA_APP_TOKEN;
   if (!token) throw new CensusRequestError("SOCRATA_APP_TOKEN is not set. Add it to .env and restart the server.", 0, false);
-  const res = await fetch(CENSUS_URL, {
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", "X-App-Token": token },
     body: JSON.stringify({ query, includeSystem: false }),
@@ -217,51 +217,97 @@ export async function censusRequest(query: string): Promise<CensusRow[]> {
   if (res.ok) return res.json();
   const text = await res.text();
   // Socrata reports one of its temporary server faults as a 400 "no-secondaries"
-  const retryable = res.status === 429 || res.status >= 500 || text.includes("no-secondaries");
+  // 429 is deliberately not retried: asking again is what turns a warning into a long block
+  const retryable = res.status >= 500 || text.includes("no-secondaries");
+  if (res.status === 429) coolUntil = Date.now() + Math.max(Number(res.headers.get("retry-after")) * 1000 || 0, COOLDOWN_MS);
   throw new CensusRequestError(`Census query failed (${res.status}): ${text.replace(/\s+/g, " ").slice(0, 200)}`, res.status, retryable);
 }
 
-const MAX_ATTEMPTS = 6;
-const FRESH_MS = 60 * 60 * 1000; // serve disk cache without calling Socrata for 1 h
+// ---- rate-limit guard: cache, share identical requests, at most 2 at a time, back off completely after a 429 ----
+const MAX_ATTEMPTS = 4;
+const MAX_PARALLEL = 2;
+const COOLDOWN_MS = 5 * 60 * 1000;
+const FRESH_MS = 12 * 60 * 60 * 1000; // FMCSA refreshes these datasets daily
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+let coolUntil = 0;
+let active = 0;
+const waiting: (() => void)[] = [];
+const inFlight = new Map<string, Promise<CensusRow[]>>();
+
+async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= MAX_PARALLEL) await new Promise<void>(r => waiting.push(r)); // the finishing request hands over its slot
+  else active++;
+  try { return await fn(); }
+  finally { const next = waiting.shift(); if (next) next(); else active--; }
+}
 
 const CACHE_DIR = path.join(os.tmpdir(), "lead-board-census-cache");
-const cacheFile = (query: string) => path.join(CACHE_DIR, createHash("sha1").update(query).digest("hex") + ".json");
-async function readCache(query: string): Promise<{ at: number; rows: CensusRow[] } | null> {
+const cacheFile = (key: string) => path.join(CACHE_DIR, createHash("sha1").update(key).digest("hex") + ".json");
+async function readCache(key: string): Promise<{ at: number; rows: CensusRow[] } | null> {
   try {
-    const f = cacheFile(query);
+    const f = cacheFile(key);
     const [txt, st] = await Promise.all([fs.readFile(f, "utf8"), fs.stat(f)]);
     return { at: st.mtimeMs, rows: JSON.parse(txt) };
   } catch { return null; }
 }
-async function writeCache(query: string, rows: CensusRow[]) {
-  try { await fs.mkdir(CACHE_DIR, { recursive: true }); await fs.writeFile(cacheFile(query), JSON.stringify(rows)); } catch { /* cache is best-effort */ }
+async function writeCache(key: string, rows: CensusRow[]) {
+  try { await fs.mkdir(CACHE_DIR, { recursive: true }); await fs.writeFile(cacheFile(key), JSON.stringify(rows)); } catch { /* cache is best-effort */ }
 }
 
-/**
- * Census query. Successful results are cached on disk: fresh (<1 h) hits skip Socrata entirely, and if Socrata is
- * throttling, faulty or too slow the last cached result is served instead of an error.
- * Temporary failures are retried with exponential backoff; a timeout is not retried.
- */
-export async function socrata(params: Record<string, string>): Promise<CensusRow[]> {
-  const query = toSoql(params);
-  const cached = await readCache(query);
-  if (cached && Date.now() - cached.at < FRESH_MS) return cached.rows;
+async function fetchFresh(query: string, endpoint: string, cached: CensusRow[] | undefined): Promise<CensusRow[]> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const rows = await censusRequest(query);
-      void writeCache(query, rows);
+      const rows = await withSlot(async () => {
+        if (Date.now() < coolUntil) throw new CensusRateLimitError();
+        return censusRequest(query, endpoint);
+      });
+      void writeCache(endpoint + query, rows);
       return rows;
     } catch (e) {
       const timedOut = (e as Error).name === "TimeoutError";
-      const retryable = e instanceof CensusRequestError ? e.retryable : !timedOut;
-      if (retryable && attempt < MAX_ATTEMPTS) { await sleep(1000 * 2 ** (attempt - 1)); continue; }
-      if (cached) return cached.rows;
-      if (timedOut) throw new CensusRateLimitError("The FMCSA census query took too long. Pick fewer states or segments.");
-      if (retryable) throw new CensusRateLimitError();
+      const retryable = e instanceof CensusRequestError ? e.retryable : !timedOut && !(e instanceof CensusRateLimitError);
+      if (retryable && attempt < MAX_ATTEMPTS) { await sleep(2000 * 2 ** (attempt - 1)); continue; }
+      if (cached) return cached;
+      if (timedOut) throw new CensusRateLimitError("The FMCSA census query took too long. Pick fewer states or segments and try again.");
+      if (retryable || (e instanceof CensusRequestError && e.status === 429)) throw new CensusRateLimitError();
       throw e;
     }
   }
+}
+
+/** Run a $-style query. Cached for 12 h; a stale copy is served if FMCSA is throttling, faulty or too slow. */
+export async function socrata(params: Record<string, string>, endpoint = CENSUS_URL): Promise<CensusRow[]> {
+  const query = toSoql(params);
+  const key = endpoint + query;
+  const cached = await readCache(key);
+  if (cached && Date.now() - cached.at < FRESH_MS) return cached.rows;
+  let run = inFlight.get(key);
+  if (!run) {
+    run = fetchFresh(query, endpoint, cached?.rows).finally(() => inFlight.delete(key));
+    inFlight.set(key, run);
+  }
+  return run;
+}
+
+// ---- bulk authority check (FMCSA "Motus Carrier - All With History", refreshed daily) ----
+const AUTHORITY_URL = "https://data.transportation.gov/api/v3/views/inys-ebih/query.json";
+
+/** Which of these carriers hold an Active property authority on that exact MC? One request per 500 carriers. */
+export async function activePropertyMcs(carriers: { dot: string; mc: string }[]): Promise<Set<string>> {
+  const ok = new Set<string>();
+  for (let i = 0; i < carriers.length; i += 500) {
+    const part = carriers.slice(i, i + 500);
+    const rows = await socrata({
+      $select: "usdot_number,docket_number,op_auth_type",
+      $where: `op_auth_status='Active' AND usdot_number in(${part.map(c => soqlStr(c.dot)).join(",")})`,
+      $limit: "5000",
+    }, AUTHORITY_URL);
+    for (const r of rows) {
+      const type = r.op_auth_type ?? "";
+      if (/property/i.test(type) && !/household/i.test(type.replace(/except household/i, ""))) ok.add(`${r.usdot_number}:${normId(r.docket_number)}`);
+    }
+  }
+  return ok;
 }
 
 export async function queryCensus(q: CensusQuery): Promise<MappedCarrier[]> {

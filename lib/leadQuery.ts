@@ -20,7 +20,8 @@ export function buildWhere(input: string | P | Record<string, string | undefined
   const and: Prisma.LeadWhereInput[] = [];
 
   const view = p.get("view");
-  if (view && SCOPES[view]) and.push({ stage: { in: SCOPES[view] } });
+  // picking stages in Accounts searches every stage, not just the account ones
+  if (view && SCOPES[view] && !(view === "accounts" && list(p, "stages").length)) and.push({ stage: { in: SCOPES[view] } });
 
   const q = (p.get("q") ?? "").trim();
   if (q) {
@@ -41,6 +42,12 @@ export function buildWhere(input: string | P | Record<string, string | undefined
   const eq = list(p, "equipment"); if (eq.length) and.push({ equipment: { hasSome: eq } });
   const xeq = list(p, "excludeEquipment"); if (xeq.length) and.push({ NOT: { equipment: { hasSome: xeq } } });
   const stages = list(p, "stages"); if (stages.length) and.push({ stage: { in: stages } });
+
+  // showed interest on a call or by message, and has not since been ruled out
+  if (p.get("interested") === "1") and.push({
+    OR: [{ tags: { hasSome: ["Interested", "Replied"] } }, { lastDisposition: { in: ["interested", "callback"] } }],
+    stage: { notIn: ["cool_off", "disqualified", "closed_lost"] },
+  });
 
   const status = list(p, "status");
   if (status.length) {

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handle } from "@/lib/api";
 import { db } from "@/lib/db";
-import { queryCensus, fetchSegmentRows, censusToCand, candToCarrier, CensusRateLimitError, type MappedCarrier } from "@/lib/fmcsa";
+import { queryCensus, fetchSegmentRows, censusToCand, candToCarrier, activePropertyMcs, CensusRateLimitError, type MappedCarrier } from "@/lib/fmcsa";
 import { classifySegment, passesFilters, score as scoreCand, assignPriority, balanceMix, primaryEquipment, type Cand, type Segment } from "@/lib/leadScoring";
 import { motusLookupPaced, motusMcFor, type MotusInfo } from "@/lib/motus";
 import { normState } from "@/lib/normalize";
@@ -17,6 +17,13 @@ const HARD_CAP = 250;
 const DEADLINE_MS = 270_000;
 
 type Item = { cand: Cand; seg: Segment; score: number };
+
+/** Take turns from two ranked lists, so older carriers are not crowded out by higher-scoring new ones. */
+function interleave<T>(a: T[], b: T[]): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { if (i < a.length) out.push(a[i]); if (i < b.length) out.push(b[i]); }
+  return out;
+}
 
 async function accountKeys(dots: string[], mcs: string[]) {
   const haveDot = new Set<string>(), haveMc = new Set<string>();
@@ -63,6 +70,7 @@ const capped = () => NextResponse.json({ error: limitMessage("carriers") }, { st
 
 export const GET = handle(async (req: NextRequest) => {
   const sp = req.nextUrl.searchParams;
+  const startedAt = Date.now();
 
   // Legacy free-form search (kept for existing callers) when no segment is requested.
   if (!sp.has("segment") && LEGACY_KEYS.some(k => sp.has(k))) {
@@ -89,11 +97,14 @@ export const GET = handle(async (req: NextRequest) => {
   }
 
   const segParam = (sp.get("segment") ?? "all").toLowerCase();
-  const segs: Segment[] = segParam === "all" ? [1, 2, 3] : ["1", "2", "3", "4"].includes(segParam) ? [parseInt(segParam, 10) as Segment] : [1, 2, 3];
+  const older = segParam === "all" && flag(sp.get("older"));
+  // "all" means new carriers only, unless older ones are asked for
+  const segs: Segment[] = segParam === "all" ? (older ? [1, 2, 3] : [1, 2]) : ["1", "2", "3", "4"].includes(segParam) ? [parseInt(segParam, 10) as Segment] : [1, 2];
   const requested = Math.min(Math.max(parseInt(sp.get("limit") ?? "100", 10) || 100, 1), 500);
   const limit = await allowance(requested);
   if (limit < 1) return capped();
-  const verify = sp.get("verify") === "motus";
+  const verify = sp.get("verify") === "motus"; // live, one carrier at a time
+  const bulk = sp.get("verify") === "fast";   // FMCSA daily authority file, hundreds per request
   const mix = flag(sp.get("mix"));
   const includeAccounts = flag(sp.get("includeAccounts"));
   const states = list(sp.get("states")).map(s => normState(s)).filter((s): s is string => !!s);
@@ -105,11 +116,10 @@ export const GET = handle(async (req: NextRequest) => {
   const seen = new Set<string>();
   let pulled = 0;
   try {
-    for (const seg of segs) {
-      const rows = await fetchSegmentRows(seg as 1 | 2 | 3 | 4, {
-        states, maxPages: 3,
-        wantMore: r => r.length < limit * 40,
-      });
+    // requested together; the fetch layer runs at most two at a time
+    const fetched = await Promise.all(segs.map(seg => fetchSegmentRows(seg as 1 | 2 | 3 | 4, { states, maxPages: 3, wantMore: r => r.length < limit * 40 })));
+    for (const [n, seg] of segs.entries()) {
+      const rows = fetched[n];
       pulled += rows.length;
       for (const r of rows) {
         const cand = censusToCand(r);
@@ -129,19 +139,24 @@ export const GET = handle(async (req: NextRequest) => {
   const inAcc = (c: Cand) => (!!c.dot && haveDot.has(c.dot)) || (!!c.mc && haveMc.has(c.mc));
   const eligible = (includeAccounts ? pool : pool.filter(i => !inAcc(i.cand))).sort((a, b) => b.score - a.score);
 
-  // 3) optional Motus verification
+  // 3) rank (balanced by equipment if asked), then optionally verify
+  const rank = (items: Item[], n: number) => mix ? balanceMix(items, n) : items.slice(0, n);
+  const pick = (n: number) => older
+    ? interleave(rank(eligible.filter(i => i.seg !== 3), n), rank(eligible.filter(i => i.seg === 3), n)).slice(0, n)
+    : rank(eligible, n);
   let chosen: Item[];
   let verifiedCount = 0, motusFailures = 0, lookups = 0, motusUnreachable = false, motusCapped = false;
   if (verify) {
-    const order = mix ? balanceMix(eligible, Math.min(eligible.length, HARD_CAP)) : eligible;
+    const order = pick(Math.min(eligible.length, older || mix ? HARD_CAP : eligible.length));
     const verified: Item[] = [];
     let idx = 0, consecutiveFail = 0;
-    const t0 = Date.now();
+    // Count Motus checks in `lookups` and write the total once at the end.
+    const allowed = Math.min(HARD_CAP, (await getUsage("motus")).remaining);
     const worker = async () => {
-      while (verified.length < limit && lookups < HARD_CAP && Date.now() - t0 < DEADLINE_MS && consecutiveFail < 8) {
+      while (verified.length < limit && lookups < HARD_CAP && Date.now() - startedAt < DEADLINE_MS && consecutiveFail < 8) {
         const it = order[idx++];
         if (!it) return;
-        if ((await consume("motus", 1)) < 1) { motusCapped = true; return; }
+        if (lookups >= allowed) { motusCapped = true; return; }
         lookups++;
         const r = await motusLookupPaced(it.cand.dot!);
         if (r.status === "error" || r.status === "ratelimited") { motusFailures++; consecutiveFail++; continue; }
@@ -155,15 +170,27 @@ export const GET = handle(async (req: NextRequest) => {
         if (verified.length < limit) verified.push({ cand: c2, seg: segUse, score: scoreCand(c2, segUse) });
       }
     };
-    await Promise.all([worker(), worker()]);
+    try { await Promise.all([worker(), worker()]); }
+    finally { await consume("motus", lookups); }
     verifiedCount = verified.length;
     motusUnreachable = verifiedCount === 0 && motusFailures > 0;
     if (motusUnreachable) {
-      const fallback = mix ? balanceMix(eligible, limit) : eligible.slice(0, limit);
+      const fallback = pick(limit);
       chosen = fallback.map(i => ({ ...i, cand: { ...i.cand, motus: "unverified" as const } }));
     } else chosen = verified;
+  } else if (bulk) {
+    const order = pick(Math.min(eligible.length, limit * 4));
+    try {
+      const active = await activePropertyMcs(order.map(i => ({ dot: i.cand.dot!, mc: i.cand.mc! })));
+      chosen = order.filter(i => active.has(`${i.cand.dot}:${i.cand.mc}`)).slice(0, limit).map(i => ({ ...i, cand: { ...i.cand, motus: "verified" as const } }));
+      verifiedCount = chosen.length;
+    } catch (e) {
+      if (!(e instanceof CensusRateLimitError)) throw e;
+      motusFailures = 1; motusUnreachable = true;
+      chosen = pick(limit).map(i => ({ ...i, cand: { ...i.cand, motus: "unverified" as const } }));
+    }
   } else {
-    chosen = mix ? balanceMix(eligible, limit) : eligible.slice(0, limit);
+    chosen = pick(limit);
   }
 
   // 4) rows, priority, counts
@@ -184,7 +211,7 @@ export const GET = handle(async (req: NextRequest) => {
   });
   return NextResponse.json({
     rows, total: eligible.length, counts: { byPriority, bySegment, byEquipment },
-    ...(verify ? { verify: "motus", verifiedCount, motusFailures, lookups, motusUnreachable } : { verify: "off" }),
+    ...(verify || bulk ? { verify: verify ? "motus" : "fast", verifiedCount, motusFailures, lookups, motusUnreachable } : { verify: "off" }),
     pulled, quota: paid.quota, motusCapped,
   });
 });
