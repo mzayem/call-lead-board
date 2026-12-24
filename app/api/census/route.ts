@@ -5,6 +5,7 @@ import { queryCensus, fetchSegmentRows, censusToCand, candToCarrier, CensusRateL
 import { classifySegment, passesFilters, score as scoreCand, assignPriority, balanceMix, primaryEquipment, type Cand, type Segment } from "@/lib/leadScoring";
 import { motusLookupPaced, motusMcFor, type MotusInfo } from "@/lib/motus";
 import { normState } from "@/lib/normalize";
+import { getUsage, consume, limitMessage } from "@/lib/quota";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -49,13 +50,26 @@ function applyMotus(c: Cand, info: MotusInfo): Cand | null {
   };
 }
 
+/** How many of the requested carriers today's cap still allows. */
+async function allowance(requested: number) {
+  return Math.min(requested, (await getUsage("carriers")).remaining);
+}
+/** Charge for the rows about to be returned, dropping any the cap no longer covers. */
+async function charge<T>(rows: T[], requested: number) {
+  const kept = rows.slice(0, await consume("carriers", rows.length));
+  return { rows: kept, quota: { ...(await getUsage("carriers")), requested, granted: kept.length } };
+}
+const capped = () => NextResponse.json({ error: limitMessage("carriers") }, { status: 429 });
+
 export const GET = handle(async (req: NextRequest) => {
   const sp = req.nextUrl.searchParams;
 
   // Legacy free-form search (kept for existing callers) when no segment is requested.
   if (!sp.has("segment") && LEGACY_KEYS.some(k => sp.has(k))) {
     const fleet = parseInt(sp.get("fleet") ?? "", 10);
-    const limit = Math.min(Math.max(parseInt(sp.get("limit") ?? "50", 10) || 50, 1), 500);
+    const requested = Math.min(Math.max(parseInt(sp.get("limit") ?? "50", 10) || 50, 1), 500);
+    const limit = await allowance(requested);
+    if (limit < 1) return capped();
     try {
       const rows = await queryCensus({
         states: list(sp.get("states")), ages: list(sp.get("ages")), fleet: isFinite(fleet) ? fleet : null, cargo: list(sp.get("cargo")),
@@ -66,7 +80,8 @@ export const GET = handle(async (req: NextRequest) => {
       const existing = dots.length ? await db.lead.findMany({ where: { dotNumber: { in: dots } }, select: { dotNumber: true } }) : [];
       const have = new Set(existing.map(e => e.dotNumber));
       const out = rows.map(r => ({ ...r, inAccounts: !!r.dotNumber && have.has(r.dotNumber) }));
-      return NextResponse.json({ rows: out, total: out.length });
+      const paid = await charge(out, requested);
+      return NextResponse.json({ rows: paid.rows, total: paid.rows.length, quota: paid.quota });
     } catch (e) {
       if (e instanceof CensusRateLimitError) return NextResponse.json({ error: e.message }, { status: 429 });
       throw e;
@@ -75,11 +90,15 @@ export const GET = handle(async (req: NextRequest) => {
 
   const segParam = (sp.get("segment") ?? "all").toLowerCase();
   const segs: Segment[] = segParam === "all" ? [1, 2, 3] : ["1", "2", "3", "4"].includes(segParam) ? [parseInt(segParam, 10) as Segment] : [1, 2, 3];
-  const limit = Math.min(Math.max(parseInt(sp.get("limit") ?? "100", 10) || 100, 1), 500);
+  const requested = Math.min(Math.max(parseInt(sp.get("limit") ?? "100", 10) || 100, 1), 500);
+  const limit = await allowance(requested);
+  if (limit < 1) return capped();
   const verify = sp.get("verify") === "motus";
   const mix = flag(sp.get("mix"));
   const includeAccounts = flag(sp.get("includeAccounts"));
   const states = list(sp.get("states")).map(s => normState(s)).filter((s): s is string => !!s);
+
+  if (verify && (await getUsage("motus")).remaining < 1) return NextResponse.json({ error: `${limitMessage("motus")} Or turn off Verify in Motus.` }, { status: 429 });
 
   // 1) pull + census-level filters
   const pool: Item[] = [];
@@ -112,7 +131,7 @@ export const GET = handle(async (req: NextRequest) => {
 
   // 3) optional Motus verification
   let chosen: Item[];
-  let verifiedCount = 0, motusFailures = 0, lookups = 0, motusUnreachable = false;
+  let verifiedCount = 0, motusFailures = 0, lookups = 0, motusUnreachable = false, motusCapped = false;
   if (verify) {
     const order = mix ? balanceMix(eligible, Math.min(eligible.length, HARD_CAP)) : eligible;
     const verified: Item[] = [];
@@ -122,6 +141,7 @@ export const GET = handle(async (req: NextRequest) => {
       while (verified.length < limit && lookups < HARD_CAP && Date.now() - t0 < DEADLINE_MS && consecutiveFail < 8) {
         const it = order[idx++];
         if (!it) return;
+        if ((await consume("motus", 1)) < 1) { motusCapped = true; return; }
         lookups++;
         const r = await motusLookupPaced(it.cand.dot!);
         if (r.status === "error" || r.status === "ratelimited") { motusFailures++; consecutiveFail++; continue; }
@@ -147,8 +167,9 @@ export const GET = handle(async (req: NextRequest) => {
   }
 
   // 4) rows, priority, counts
+  const paid = await charge(chosen.sort((a, b) => b.score - a.score), requested);
+  chosen = paid.rows;
   const rows: (MappedCarrier & { inAccounts: boolean })[] = chosen
-    .sort((a, b) => b.score - a.score)
     .map(i => ({ ...candToCarrier(i.cand, i.seg), inAccounts: inAcc(i.cand) }));
   assignPriority(rows as { segment: number | null; score: number | null; priority?: string | null }[]);
   const byPriority: Record<string, number> = { P1: 0, P2: 0, P3: 0 };
@@ -164,6 +185,6 @@ export const GET = handle(async (req: NextRequest) => {
   return NextResponse.json({
     rows, total: eligible.length, counts: { byPriority, bySegment, byEquipment },
     ...(verify ? { verify: "motus", verifiedCount, motusFailures, lookups, motusUnreachable } : { verify: "off" }),
-    pulled,
+    pulled, quota: paid.quota, motusCapped,
   });
 });

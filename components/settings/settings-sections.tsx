@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Progress } from "@/components/ui/progress";
 import { useSettings, exportAll, importAll, clearAll, usageKB, useStore, smtpReady, smtpFrom } from "@/lib/store";
 import { api, emailsSentToday } from "@/lib/client";
 import { STATE_NAMES, TZ_IANA } from "@/lib/constants";
@@ -177,6 +178,29 @@ export function DataSection() {
       <Button size="sm" variant="destructive" disabled={typed !== "DELETE"} onClick={delAll}>Delete all leads</Button></div></Row>
   </Section>;
 }
+type UsageInfo = { carriers: { limit: number; used: number }; motus: { limit: number; used: number }; day: string };
+export function UsageSection() {
+  const [u, setU] = useState<UsageInfo | null>(null);
+  const [draft, setDraft] = useState({ carriers: "", motus: "" });
+  const [busy, setBusy] = useState(false);
+  const show = (j: UsageInfo) => { setU(j); setDraft({ carriers: String(j.carriers.limit), motus: String(j.motus.limit) }); };
+  useEffect(() => { api<UsageInfo>("/api/usage").then(show).catch(e => toast.error((e as Error).message)); }, []);
+  async function save() {
+    setBusy(true);
+    try { show(await api<UsageInfo>("/api/usage", { method: "PUT", json: { carriers: num(draft.carriers), motus: num(draft.motus) } })); toast.success("Limits saved"); }
+    catch (e) { toast.error((e as Error).message); }
+    setBusy(false);
+  }
+  return <Section id="usage" title="Fetch usage">
+    {([["carriers", "Carriers per day"], ["motus", "Motus checks per day"]] as const).map(([k, label]) => (
+      <Row key={k} label={label} htmlFor={`u-${k}`}>
+        <Input id={`u-${k}`} type="number" min={0} className="w-28" value={draft[k]} onChange={e => setDraft(d => ({ ...d, [k]: e.target.value }))} />
+        {u && <><Progress value={u[k].limit ? Math.min(100, (u[k].used / u[k].limit) * 100) : 100} /><p className="text-xs text-muted-foreground">{u[k].used.toLocaleString()} of {u[k].limit.toLocaleString()} used today ({u.day})</p></>}
+      </Row>
+    ))}
+    <Row label="Shared by everyone" hint="Resets at midnight US Eastern"><Button size="sm" disabled={busy || !u} onClick={save}>Save limits</Button></Row>
+  </Section>;
+}
 export function InstallSection() {
   return <Section id="install" title="Install as app">
     <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
@@ -191,6 +215,7 @@ export function AboutSection() {
 }
 
 export const SETTINGS_SECTIONS: { id: string; title: string; keywords: string; C: () => React.ReactElement }[] = [
+  { id: "usage", title: "Fetch usage", keywords: "limit quota daily rate fmcsa census motus carriers", C: UsageSection },
   { id: "profile", title: "Profile", keywords: "name company punch line commission dispatcher", C: ProfileSection },
   { id: "appearance", title: "Appearance", keywords: "theme dark cream light", C: AppearanceSection },
   { id: "timezone", title: "Time zone", keywords: "timezone clock", C: TimezoneSection },

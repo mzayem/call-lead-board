@@ -185,7 +185,8 @@ export function passesFilters(c: Cand, opts: { segment?: Segment | null } = {}):
   const mn = mcNum(c);
   if (mn == null) return fail("no MC");
   if (c.mcActive === false) return fail("MC not active");
-  const range: Record<Segment, [number, number]> = { 1: [1750000, 9999999], 2: [1700000, 1850000], 3: [1300000, 1499999], 4: [1, 9999999] };
+  // New registrations carry 8-digit docket numbers, so segments 1 and 4 allow up to 99999999.
+  const range: Record<Segment, [number, number]> = { 1: [1750000, 99999999], 2: [1700000, 1850000], 3: [1300000, 1499999], 4: [1, 99999999] };
   if (mn < range[seg][0] || mn > range[seg][1]) return fail("MC outside segment range");
   const t = trucksN(c);
   if (seg === 4 ? (t < 5 || t > 15) : (t < 1 || t > 5)) return fail("power units out of range");

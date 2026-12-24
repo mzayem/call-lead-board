@@ -65,6 +65,11 @@ export default function CarriersTab() {
   const [counts, setCounts] = useState<Counts | null>(null); const [banner, setBanner] = useState(""); const [open, setOpen] = useState<Set<number>>(new Set());
   const [pitched, setPitched] = useState(false);
 
+  const [usage, setUsage] = useState<{ carriers: { limit: number; remaining: number }; motus: { limit: number; remaining: number } } | null>(null);
+  const loadUsage = () => api<NonNullable<typeof usage>>("/api/usage").then(setUsage).catch(() => {});
+  useEffect(() => { loadUsage(); }, []);
+  const locked = usage?.carriers.remaining === 0;
+
   useEffect(() => { api("/api/census/stats").then(j => setStats(normStats(j))).catch(() => {}); }, []);
 
   const toggle = <K extends "states" | "ages" | "cargo">(k: K, v: string) => setF(p => ({ ...p, [k]: p[k].includes(v) ? p[k].filter(x => x !== v) : [...p[k], v] }));
@@ -80,7 +85,7 @@ export default function CarriersTab() {
       let res = await get(isMc ? "mc" : "dot");
       if (!res.length && !isMc) res = await get("mc"); // bare number: try USDOT first, then MC
       setResults(res);
-    } catch (e) { toast.error((e as Error).message); } finally { setLooking(false); }
+    } catch (e) { toast.error((e as Error).message); } finally { setLooking(false); loadUsage(); }
   }
   async function addOne(r: Row, i: number) {
     try {
@@ -94,8 +99,10 @@ export default function CarriersTab() {
   async function find(q: Record<string, unknown> = query(), isPitch = false) {
     setFinding(true); setHotNote(null); setBanner(""); setCounts(null); setOpen(new Set()); setPitched(isPitch);
     try {
-      const j = await api<{ rows: Row[]; counts?: Counts; verifiedCount?: number; motusFailures?: number }>(`/api/census?${toQuery(q)}`);
+      const j = await api<{ rows: Row[]; counts?: Counts; verifiedCount?: number; motusFailures?: number; motusCapped?: boolean; quota?: { requested: number; granted: number; remaining: number } }>(`/api/census?${toQuery(q)}`);
       const r = j.rows ?? []; setRows(r); setCounts(j.counts ?? null);
+      if (j.motusCapped) toast.info("Daily Motus check limit reached, so fewer leads were verified.");
+      if (j.quota && j.quota.remaining === 0) toast.info(`Daily fetch limit reached: got ${j.quota.granted} of ${j.quota.requested} requested.`);
       if (isPitch && q.verify === "motus") {
         const unv = r.filter(x => x.motus === "unverified").length;
         if (j.motusFailures || unv || (r.length > 0 && j.verifiedCount === 0)) setBanner(`Motus could not verify ${unv || j.motusFailures || "some"} lead(s) (rate limited or unavailable). Unverified rows are marked; their MC status may be out of date. Try again later or turn off verification.`);
@@ -104,7 +111,7 @@ export default function CarriersTab() {
     } catch (e) {
       const m = (e as Error).message; toast.error(m);
       if (/429|rate|motus/i.test(m)) setBanner(`Motus/FMCSA is rate limiting (${m}). Wait a minute and retry, or turn off Motus verification.`);
-    } finally { setFinding(false); }
+    } finally { setFinding(false); loadUsage(); }
   }
   function findPitch() {
     const q: Record<string, unknown> = { segment: seg, limit: pLimit, verify: verify ? "motus" : "off", mix: mix ? 1 : 0 };
@@ -157,11 +164,19 @@ export default function CarriersTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
       <div className="space-y-4 min-w-0">
+        {usage && (
+          <p role="status" className={`rounded-lg border p-3 text-sm ${locked ? "border-destructive text-destructive" : "border-border text-muted-foreground"}`}>
+            {locked ? "Fetching is locked until midnight US Eastern. " : ""}
+            Left today: {usage.carriers.remaining.toLocaleString()} of {usage.carriers.limit.toLocaleString()} carriers, {usage.motus.remaining.toLocaleString()} of {usage.motus.limit.toLocaleString()} Motus checks.{" "}
+            <Link href="/settings#sec-usage" className="underline">Change limits</Link>
+          </p>
+        )}
+
         <section className="rounded-lg border border-border bg-card p-4 space-y-3">
           <h2 className="font-semibold">Individual carrier lookup</h2>
           <form className="flex flex-wrap gap-2 items-end" onSubmit={e => { e.preventDefault(); lookup(); }}>
             <div className="grid gap-1"><Label className="text-xs text-muted-foreground">USDOT or MC number</Label><Input className="h-7 w-64 text-xs" placeholder="e.g. 1234567 or MC 123456" value={dot} onChange={e => setDot(e.target.value)} /></div>
-            <Button size="sm" type="submit" disabled={looking}>{looking ? "Looking up..." : "Look up"}</Button>
+            <Button size="sm" type="submit" disabled={looking || locked}>{looking ? "Looking up..." : "Look up"}</Button>
           </form>
           {results && (results.length === 0 ? <p className="text-sm text-muted-foreground">No carriers found.</p> : (
             <div className="grid gap-2 md:grid-cols-2">
@@ -191,7 +206,7 @@ export default function CarriersTab() {
             <div className="grid gap-1"><Label className="text-xs text-muted-foreground">How many</Label><Sel label="How many" value={pLimit} onChange={setPLimit} options={PITCH_LIMITS.map(l => ({ value: l, label: l }))} /></div>
             <label className="flex items-center gap-2"><Switch checked={verify} onCheckedChange={setVerify} aria-label="Verify in Motus" />Verify in Motus <span className="text-xs text-muted-foreground">(slower, ~1 s per lead)</span></label>
             <label className="flex items-center gap-2"><Switch checked={mix} onCheckedChange={setMix} aria-label="Balance equipment mix" />Balance equipment mix</label>
-            <Button size="sm" onClick={findPitch} disabled={finding}>{finding ? (verify ? "Searching and verifying..." : "Searching...") : "Find pitchable leads"}</Button>
+            <Button size="sm" onClick={findPitch} disabled={finding || locked || (verify && usage?.motus.remaining === 0)}>{finding ? (verify ? "Searching and verifying..." : "Searching...") : "Find pitchable leads"}</Button>
           </div>
           <div>
             <Button variant="ghost" size="sm" className="gap-1 px-1" aria-expanded={adv} onClick={() => setAdv(v => !v)}>{adv ? <ChevronDown /> : <ChevronRight />}Advanced filters</Button>
@@ -201,7 +216,7 @@ export default function CarriersTab() {
                 <div className="flex items-center gap-2 flex-wrap">
                   {scope.length > 0 && <Sel label="Saved filters" value="" onChange={v => { const s = scope.find(x => x.name === v); if (s) try { setF({ ...init, ...JSON.parse(s.query) }); } catch {} }} options={[{ value: "", label: "Saved filters..." }, ...scope.map(s => ({ value: s.name, label: s.name }))]} />}
                   <Button variant="outline" size="sm" onClick={saveFilter}>Save this filter</Button>
-                  <Button variant="outline" size="sm" onClick={hot} disabled={finding}>Hot leads</Button>
+                  <Button variant="outline" size="sm" onClick={hot} disabled={finding || locked}>Hot leads</Button>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="grid content-start gap-1"><Label className="text-xs text-muted-foreground">State (multi)</Label>
@@ -220,7 +235,7 @@ export default function CarriersTab() {
                     <label key={k} className="flex items-center gap-1"><Checkbox checked={f[k]} onCheckedChange={c => setF(p => ({ ...p, [k]: !!c }))} />{{ mcOnly: "MC only", activeOnly: "Active only", hasPhone: "Has phone", hasEmail: "Has email", forHire: "For-hire", interstate: "Interstate" }[k]}</label>
                   ))}
                   <label className="flex items-center gap-1">How many <Sel label="How many (manual)" value={f.limit} onChange={v => setF(p => ({ ...p, limit: v }))} options={LIMITS.map(l => ({ value: l, label: l }))} /></label>
-                  <Button size="sm" variant="outline" onClick={() => find(query(), false)} disabled={finding}>{finding ? "Searching..." : "Search with these filters"}</Button>
+                  <Button size="sm" variant="outline" onClick={() => find(query(), false)} disabled={finding || locked}>{finding ? "Searching..." : "Search with these filters"}</Button>
                 </div>
               </div>
             )}

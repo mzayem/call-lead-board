@@ -1,3 +1,7 @@
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
 import { AGE_BUCKETS } from "./constants";
 import { normPhone, normState, normEmail, normId } from "./normalize";
 import {
@@ -6,7 +10,8 @@ import {
   type Cand, type Segment,
 } from "./leadScoring";
 
-export const CENSUS_URL = "https://data.transportation.gov/resource/az4n-8mr2.json";
+// SODA3. The old /resource/...json endpoint answers 429/503 for this dataset even with a valid app token.
+export const CENSUS_URL = "https://data.transportation.gov/api/v3/views/az4n-8mr2/query.json";
 
 /** cargo flag column -> equipment guess */
 export const CARGO_COLUMNS: Record<string, { label: string; equipment: string }> = {
@@ -182,24 +187,81 @@ export function buildWhere(q: CensusQuery): string {
   return w.join(" AND ");
 }
 
-function headers(): Record<string, string> {
-  const h: Record<string, string> = { Accept: "application/json" };
-  if (process.env.SOCRATA_APP_TOKEN) h["X-App-Token"] = process.env.SOCRATA_APP_TOKEN;
-  return h;
-}
-
 export class CensusRateLimitError extends Error {
-  constructor() { super("FMCSA census (data.transportation.gov) is rate-limiting this server (HTTP 429). It can last for hours; set SOCRATA_APP_TOKEN or try again later."); this.name = "CensusRateLimitError"; }
+  constructor(message = "FMCSA census (data.transportation.gov) is busy. Try again in a few minutes.") { super(message); this.name = "CensusRateLimitError"; }
 }
 
-/** revalidate = 0 -> no-store (use for big pages). */
-export async function socrata(params: Record<string, string>, revalidate = 300): Promise<CensusRow[]> {
-  const url = new URL(CENSUS_URL);
-  for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
-  const res = await fetch(url, revalidate === 0 ? { headers: headers(), cache: "no-store" } : { headers: headers(), next: { revalidate } });
-  if (res.status === 429) throw new CensusRateLimitError();
-  if (!res.ok) throw new Error(`Census query failed (${res.status})`);
-  return res.json();
+export class CensusRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly retryable: boolean) { super(message); this.name = "CensusRequestError"; }
+}
+
+/** $-style params -> one SoQL statement. */
+export function toSoql(p: Record<string, string>): string {
+  const clauses = [["SELECT", p.$select || "*"], ["WHERE", p.$where], ["GROUP BY", p.$group], ["ORDER BY", p.$order], ["LIMIT", p.$limit], ["OFFSET", p.$offset]];
+  return clauses.filter(([, v]) => v && !(v === "0")).map(([k, v]) => `${k} ${v}`).join(" ");
+}
+
+const REQUEST_TIMEOUT_MS = 280_000; // sorted or sparse queries can take minutes
+
+/** One POST to the v3 query endpoint. v3 requires an app token. */
+export async function censusRequest(query: string): Promise<CensusRow[]> {
+  const token = process.env.SOCRATA_APP_TOKEN;
+  if (!token) throw new CensusRequestError("SOCRATA_APP_TOKEN is not set. Add it to .env and restart the server.", 0, false);
+  const res = await fetch(CENSUS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "X-App-Token": token },
+    body: JSON.stringify({ query, includeSystem: false }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (res.ok) return res.json();
+  const text = await res.text();
+  // Socrata reports one of its temporary server faults as a 400 "no-secondaries"
+  const retryable = res.status === 429 || res.status >= 500 || text.includes("no-secondaries");
+  throw new CensusRequestError(`Census query failed (${res.status}): ${text.replace(/\s+/g, " ").slice(0, 200)}`, res.status, retryable);
+}
+
+const MAX_ATTEMPTS = 6;
+const FRESH_MS = 60 * 60 * 1000; // serve disk cache without calling Socrata for 1 h
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+const CACHE_DIR = path.join(os.tmpdir(), "lead-board-census-cache");
+const cacheFile = (query: string) => path.join(CACHE_DIR, createHash("sha1").update(query).digest("hex") + ".json");
+async function readCache(query: string): Promise<{ at: number; rows: CensusRow[] } | null> {
+  try {
+    const f = cacheFile(query);
+    const [txt, st] = await Promise.all([fs.readFile(f, "utf8"), fs.stat(f)]);
+    return { at: st.mtimeMs, rows: JSON.parse(txt) };
+  } catch { return null; }
+}
+async function writeCache(query: string, rows: CensusRow[]) {
+  try { await fs.mkdir(CACHE_DIR, { recursive: true }); await fs.writeFile(cacheFile(query), JSON.stringify(rows)); } catch { /* cache is best-effort */ }
+}
+
+/**
+ * Census query. Successful results are cached on disk: fresh (<1 h) hits skip Socrata entirely, and if Socrata is
+ * throttling, faulty or too slow the last cached result is served instead of an error.
+ * Temporary failures are retried with exponential backoff; a timeout is not retried.
+ */
+export async function socrata(params: Record<string, string>): Promise<CensusRow[]> {
+  const query = toSoql(params);
+  const cached = await readCache(query);
+  if (cached && Date.now() - cached.at < FRESH_MS) return cached.rows;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const rows = await censusRequest(query);
+      void writeCache(query, rows);
+      return rows;
+    } catch (e) {
+      const timedOut = (e as Error).name === "TimeoutError";
+      const retryable = e instanceof CensusRequestError ? e.retryable : !timedOut;
+      if (retryable && attempt < MAX_ATTEMPTS) { await sleep(1000 * 2 ** (attempt - 1)); continue; }
+      if (cached) return cached.rows;
+      if (timedOut) throw new CensusRateLimitError("The FMCSA census query took too long. Pick fewer states or segments.");
+      if (retryable) throw new CensusRateLimitError();
+      throw e;
+    }
+  }
 }
 
 export async function queryCensus(q: CensusQuery): Promise<MappedCarrier[]> {
@@ -276,7 +338,7 @@ export async function fetchSegmentRows(segment: 1 | 2 | 3 | 4, opts: { states?: 
     const rows = await socrata({
       $select: FIELDS.join(","), $where: segmentWhere(segment, opts.states), $order: segment === 3 ? "mcs150_mileage_year DESC, dot_number DESC" : "add_date DESC, dot_number DESC",
       $limit: "5000", $offset: String(page * 5000),
-    }, 0);
+    });
     out.push(...rows);
     if (rows.length < 5000) break;
     if (page + 1 < maxPages && opts.wantMore && !opts.wantMore(out)) break;

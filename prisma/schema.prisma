@@ -96,3 +96,9 @@ model Activity {
   @@index([at])
   @@index([type])
 }
+
+// Daily fetch caps and counters, shared by all users. Keys: "limit:<kind>" and "used:<kind>:<YYYY-MM-DD>".
+model Quota {
+  key   String @id @db.VarChar(40)
+  value Int
+}
