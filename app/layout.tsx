@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import { SPLASH } from "@/lib/splash";
 import NextTopLoader from "nextjs-toploader";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
@@ -15,10 +16,10 @@ export const metadata: Metadata = {
   title: "Dispatch Desk",
   description: "Carriers outreach CRM for truck dispatchers",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Dispatch Desk" },
+  appleWebApp: { capable: true, title: "Dispatch Desk", startupImage: SPLASH },
 };
 // viewportFit lets the app use the whole iPhone screen; the shell pads for the notch and home bar
-export const viewport: Viewport = { themeColor: "#f5a524", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#0e1016", viewportFit: "cover" };
 
 // "cream" is the old name of the light theme
 const themeScript = `try{var t=JSON.parse(localStorage.getItem('dd:settings')||'{}').theme;document.documentElement.classList.toggle('dark',t!=='light'&&t!=='cream')}catch(e){}`;
