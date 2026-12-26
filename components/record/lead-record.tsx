@@ -179,7 +179,7 @@ export default function LeadRecord({ id }: { id: string }) {
       return;
     }
     if (readQueue(id)) return;
-    const seqId = getStore("settings").activeSequenceId;
+    const seqId = getStore("settings").activeSequenceId ?? getStore("sequences")[0]?.id;
     api<{ rows: Lead[] }>(
       `/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 150 })}`,
     )

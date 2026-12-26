@@ -1,4 +1,5 @@
 "use client";
+import { useActiveSequenceId } from "@/hooks/use-active-sequence";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -36,14 +37,14 @@ export function openerFor(lead: Lead, userName: string, company: string) {
 }
 
 export function ReachDock() {
-  const [s] = useSettings();
   const call = useCallSession();
   const mobile = useIsMobile();
   const [openPref, setOpen] = useState<boolean | null>(null);
   const open = openPref ?? (!mobile || !!call);
   const [map, setMap] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
-  const next = useNextLead(s.activeSequenceId);
+  const activeId = useActiveSequenceId();
+  const next = useNextLead(activeId);
   const box = useRef<HTMLDivElement>(null);
   // pages pad their bottom by this, so the dock never hides the last row or button
   useEffect(() => {
@@ -72,8 +73,8 @@ export function ReachDock() {
             <div className="flex items-center gap-3 p-2">
               <Button size="icon" variant="ghost" onClick={() => setOpen(false)} aria-label="Collapse call dock"><ChevronDown /></Button>
               <div className="min-w-0 max-w-[23.75rem]">
-                {!s.activeSequenceId ? (
-                  <Link href="/dashboard" className="text-sm font-medium text-primary hover:underline">Choose a sequence to start calling</Link>
+                {!activeId ? (
+                  <Link href="/sequence" className="text-sm font-medium text-primary hover:underline">Create a sequence to start calling</Link>
                 ) : lead ? (
                   <>
                     <Link href={`/prospecting/${lead.id}?queue=1`} className="block truncate text-sm font-semibold hover:underline">{displayName(lead.ownerName || lead.company)}</Link>

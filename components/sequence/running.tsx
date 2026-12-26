@@ -1,4 +1,5 @@
 "use client";
+import { useActiveSequenceId } from "@/hooks/use-active-sequence";
 import { cached, keep } from "@/lib/page-cache";
 import { RowSkeleton } from "@/components/leads/row-skeleton";
 import { useLeadPage } from "@/hooks/use-lead-page";
@@ -369,11 +370,7 @@ export function RunningTab() {
   const stats = useStats();
   const queued = useQueuedMail();
   const emailFull = useEmailFull();
-  const seqId =
-    settings.activeSequenceId &&
-    seqs.some((s) => s.id === settings.activeSequenceId)
-      ? settings.activeSequenceId
-      : (seqs[0]?.id ?? "");
+  const seqId = useActiveSequenceId() ?? "";
   const seq = seqs.find((s) => s.id === seqId);
   const [f, setF] = React.useState({
     step: "all",

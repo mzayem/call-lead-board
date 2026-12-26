@@ -1,4 +1,5 @@
 "use client";
+import { useActiveSequenceId } from "@/hooks/use-active-sequence";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,7 +82,8 @@ export default function DashboardPage() {
   const since = encodeURIComponent(startOfDay(new Date()).toISOString());
   const { data: stats } = useApiData<Stats>(`/api/leads/stats?since=${since}`);
   const { data: fups } = useApiData<{ rows: Lead[] }>(`/api/leads?${toQuery({ followUp: "has", sort: "followUpAt", dir: "asc", per: 5 })}`);
-  const next = useNextLead(settings.activeSequenceId);
+  const activeId = useActiveSequenceId();
+  const next = useNextLead(activeId);
 
   const k = useMemo(() => ({
     dials: rows.filter(a => a.type === "call").length,
@@ -102,7 +104,7 @@ export default function DashboardPage() {
     try { await navigator.clipboard.writeText(t); toast.success("Summary copied"); } catch { toast.error("Copy failed"); }
   };
   const run = async () => {
-    const id = settings.activeSequenceId; if (!id) return toast.error("Choose a sequence first");
+    const id = activeId; if (!id) return toast.error("Choose a sequence first");
     try {
       const n = await nextDueLead(id);
       if (!n) return toast.error("Nothing due today in this sequence");
@@ -112,7 +114,7 @@ export default function DashboardPage() {
   };
 
   const bs = stats?.byStage || {};
-  const dueElsewhere = (stats?.sequences ?? []).reduce((n, s) => n + (s.id === settings.activeSequenceId ? 0 : s.due), 0);
+  const dueElsewhere = (stats?.sequences ?? []).reduce((n, s) => n + (s.id === activeId ? 0 : s.due), 0);
   // today's own numbers are in the Today card, so the strip only repeats them for other ranges
   const metrics: [string, string | number][] = [
     ...(range === "today" ? [] : [["Dials", k.dials], ["Connects", k.connects], ["Connect rate", pct(k.connects, k.dials)]] as [string, string | number][]),
@@ -130,8 +132,8 @@ export default function DashboardPage() {
     <div className="@container space-y-6 px-1 py-2 md:px-3">
       <h1 className="sr-only">Home</h1>
 
-      <div className="grid grid-cols-1 gap-6 @[860px]:grid-cols-3">
-        <div className="min-w-0 @[860px]:col-span-2"><NextCall next={next} dueElsewhere={dueElsewhere} onStart={run} /></div>
+      <div className="grid grid-cols-1 gap-6 @[53.75rem]:grid-cols-3">
+        <div className="min-w-0 @[53.75rem]:col-span-2"><NextCall next={next} dueElsewhere={dueElsewhere} onStart={run} /></div>
         <TodayCard dials={(today ?? []).filter(a => a.type === "call").length} connects={(today ?? []).filter(a => a.type === "call" && a.connected).length} due={stats?.due ?? 0} cap={settings.dailyCallCap} loading={!today} onStart={run} />
       </div>
 
@@ -151,7 +153,7 @@ export default function DashboardPage() {
         {show("kpis") && <section className={card} aria-label={`Numbers, ${rangeLabel}`}>
           <h2 className="mb-4 text-base font-semibold">{rangeLabel === "Custom" ? "Custom range" : rangeLabel} in numbers</h2>
           {loading ? <Skeleton className="h-20 w-full" /> : <dl className="flex flex-wrap gap-3">
-            {metrics.map(([l, v]) => <div key={l} className="flex grow basis-[calc(50%-6px)] flex-col gap-2 rounded-inner bg-muted p-4 @[520px]:basis-[calc(33.333%-8px)] @[1080px]:basis-0">
+            {metrics.map(([l, v]) => <div key={l} className="flex grow basis-[calc(50%-6px)] flex-col gap-2 rounded-inner bg-muted p-4 @[32.5rem]:basis-[calc(33.333%-8px)] @[67.5rem]:basis-0">
               <dt className="order-2 text-sm text-muted-foreground">{l}</dt>
               <dd className="text-[1.75rem] leading-none font-semibold tabular-nums">{v}</dd>
             </div>)}
@@ -171,7 +173,7 @@ export default function DashboardPage() {
         </section>}
       </div>
 
-      {(show("book") || show("followups")) && <div className="grid grid-cols-1 gap-6 @[860px]:grid-cols-2">
+      {(show("book") || show("followups")) && <div className="grid grid-cols-1 gap-6 @[53.75rem]:grid-cols-2">
         {show("book") && <section className={card} aria-label="Pipeline">
           <h2 className="mb-3 text-base font-semibold">Pipeline</h2>
           {/* one funnel: each stage is a narrower step of the same shape */}
@@ -206,10 +208,10 @@ export default function DashboardPage() {
         </section>}
       </div>}
 
-      {(show("sequence") || show("email")) && <div className="grid grid-cols-1 gap-6 @[860px]:grid-cols-2">
+      {(show("sequence") || show("email")) && <div className="grid grid-cols-1 gap-6 @[53.75rem]:grid-cols-2">
         {show("sequence") && <section className={card} aria-label="Active sequence">
           <div className="mb-2 flex items-center justify-between"><h2 className="text-base font-semibold">Active sequence</h2><Button size="sm" onClick={run}>Run</Button></div>
-          <RadioGroup value={settings.activeSequenceId ?? ""} onValueChange={v => setSettings(p => ({ ...p, activeSequenceId: String(v) }))} className="gap-1 text-sm">
+          <RadioGroup value={activeId ?? ""} onValueChange={v => setSettings(p => ({ ...p, activeSequenceId: String(v) }))} className="gap-1 text-sm">
             {sequences.map(s => { const st = stats?.sequences.find(x => x.id === s.id); return (
               <label key={s.id} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-field px-2 hover:bg-accent has-data-checked:bg-primary/10">
                 <RadioGroupItem value={s.id} />

@@ -1,4 +1,5 @@
 "use client";
+import { useActiveSequenceId } from "@/hooks/use-active-sequence";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,8 @@ export function NextCall({ next, dueElsewhere, onStart }: { next: ReturnType<typ
   const router = useRouter();
   const [full, setFull] = useState(false);
   const { lead, loading, error } = next;
-  const seq = sequences.find((x) => x.id === s.activeSequenceId);
+  const activeId = useActiveSequenceId();
+  const seq = sequences.find((x) => x.id === activeId);
   // tells the page the card is on screen, so a phone can drop the dock that repeats it
   const card = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -45,16 +47,16 @@ export function NextCall({ next, dueElsewhere, onStart }: { next: ReturnType<typ
   if (!lead) return (
     <section className={cn(shell, "justify-center gap-3")} aria-label="Next call">
       <h2 className="text-[1.5rem] font-semibold">
-        {error ? "Could not load your next lead" : !s.activeSequenceId ? "Choose a sequence to start calling" : `Nobody left to call in ${seq?.name ?? "this sequence"} today`}
+        {error ? "Could not load your next lead" : !activeId ? "Create a sequence to start calling" : `Nobody left to call in ${seq?.name ?? "this sequence"} today`}
       </h2>
       <p className="text-sm text-muted-foreground">
-        {error || (!s.activeSequenceId ? "Pick one under Active sequence and your next lead appears here." : dueElsewhere > 0 ? `${dueElsewhere} due in your other sequences.` : "Add leads to a sequence or pick up your follow-ups.")}
+        {error || (!activeId ? "Make one on the Sequences page and your next lead appears here." : dueElsewhere > 0 ? `${dueElsewhere} due in your other sequences.` : "Add leads to a sequence or pick up your follow-ups.")}
       </p>
       <div className="flex flex-wrap gap-2">
         {error ? <Button onClick={next.reload}>Try again</Button> : <>
           <Link href="/sequence" className={buttonVariants()}>Open sequences</Link>
           <Link href="/follow-ups" className={buttonVariants({ variant: "outline" })}>Follow-ups</Link>
-          {s.activeSequenceId && <Button variant="ghost" onClick={onStart}>Go through the list again</Button>}
+          {activeId && <Button variant="ghost" onClick={onStart}>Go through the list again</Button>}
         </>}
       </div>
     </section>

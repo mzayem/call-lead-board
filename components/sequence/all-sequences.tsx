@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useActiveSequenceId } from "@/hooks/use-active-sequence";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,8 @@ export function runSequence(
 
 export function AllSequences({ counts }: { counts: Record<string, number> }) {
   const [seqs, setSeqs] = useStore("sequences");
-  const [settings, setSettings] = useSettings();
+  const [, setSettings] = useSettings();
+  const activeId = useActiveSequenceId();
   const router = useRouter();
   const [editing, setEditing] = React.useState<Sequence | null>(null);
   if (editing)
@@ -72,7 +74,7 @@ export function AllSequences({ counts }: { counts: Record<string, number> }) {
         {seqs.map((s) => (
           <div
             key={s.id}
-            className={`rounded-xl border bg-card p-4 ${settings.activeSequenceId === s.id ? "border-primary" : "border-border"}`}
+            className={`rounded-xl border bg-card p-4 ${activeId === s.id ? "border-primary" : "border-border"}`}
           >
             <div className="flex items-start justify-between">
               <div className="font-medium">{s.name}</div>
