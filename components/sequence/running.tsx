@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,8 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useStore, useSettings, onChanged } from "@/lib/store";
 import { flatten, endOfDay, startOfDay, renderTemplate, enrolPatch, donePatch, advancePatch } from "@/lib/sequence";
-import { api, toQuery, patchLead, nextDueLead, skipStep, sendLeadEmail, placeCall, emailsSentToday } from "@/lib/client";
+import { EMAIL_FULL, inMailQueue, queueMail, startBatch, useEmailFull, useQueuedMail } from "@/lib/mail-queue";
+import { api, getLead, SentButNotSaved, toQuery, patchLead, nextDueLead, skipStep, sendLeadEmail, placeCall, emailsSentToday } from "@/lib/client";
 import { EQUIPMENT, EQUIP_LABEL, STAGES, STAGE_LABEL, TZ_LIST } from "@/lib/constants";
 import type { Lead, Sequence, EmailTemplate } from "@/lib/types";
 import { toast } from "@/components/app/toast";
@@ -36,14 +38,13 @@ function EmailCompose({ lead, seq, onClose }: { lead: Lead; seq?: Sequence; onCl
   const [templates] = useStore("templates"); const [settings] = useSettings();
   const act = seq ? flatten(seq)[lead.stepIndex] : undefined;
   const [tid, setTid] = React.useState(act?.templateId ?? templates[0]?.id ?? "");
+  const emailFull = useEmailFull();
   const fill = (t?: EmailTemplate) => ({ subject: t ? renderTemplate(t.subject, lead, settings.userName, settings.company) : "", text: t ? renderTemplate(t.body, lead, settings.userName, settings.company) : "" });
   const [f, setF] = React.useState({ to: lead.email ?? "", ...fill(templates.find(t => t.id === tid)) });
-  const [busy, setBusy] = React.useState(false);
-  const send = async () => {
+  const send = () => {
     if (!isEmail(f.to)) return toast.error("Enter a valid email");
-    setBusy(true);
-    try { await sendLeadEmail(lead, { to: f.to, subject: f.subject, ...withSignature(f.text, settings) }); toast.success("Email sent"); onClose(); }
-    catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    const mail = { to: f.to, subject: f.subject, ...withSignature(f.text, settings) };
+    if (queueMail({ key: `lead:${lead.id}`, label: `email to ${lead.company}`, send: async () => sendLeadEmail(await getLead(lead.id), mail) })) onClose();
   };
   return (
     <Modal open onClose={onClose} title={`Email ${lead.ownerName || lead.company}`} wide>
@@ -54,7 +55,7 @@ function EmailCompose({ lead, seq, onClose }: { lead: Lead; seq?: Sequence; onCl
         <Field label="Body"><Textarea rows={9} className="min-h-44" value={f.text} onChange={e => setF({ ...f, text: e.target.value })} /></Field>
         {settings.signature && <SigPreview text={settings.signature} html={settings.signatureHtml} />}
       </div>
-      <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={send}>{busy ? "Sending..." : "Send"}</Button></div>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={emailFull} onClick={send}>{emailFull ? EMAIL_FULL : "Send"}</Button></div>
     </Modal>
   );
 }
@@ -62,14 +63,15 @@ function EmailCompose({ lead, seq, onClose }: { lead: Lead; seq?: Sequence; onCl
 function BulkEdit({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: () => void }) {
   const [stage, setStage] = React.useState("");
   const run = async (kind: "remove" | "stage") => {
+    const t = toast.loading(`Updating ${ids.length} leads…`);
     try {
       const set = kind === "remove" ? { sequenceId: null, sequenceName: null, sequenceStart: null, stepIndex: 0, stepLabel: null, nextDueAt: null } : { stage };
-      await api("/api/leads/bulk", { method: "PATCH", json: { ids, set } }); toast.success(`Updated ${ids.length} leads`); onDone(); onClose();
-    } catch (e) { toast.error((e as Error).message); }
+      await api("/api/leads/bulk", { method: "PATCH", json: { ids, set } }); t.success(`Updated ${ids.length} leads`); onDone(); onClose();
+    } catch (e) { t.error((e as Error).message); }
   };
   return (
     <Modal open onClose={onClose} title={`Edit ${ids.length} selected`}>
-      <Button variant="destructive" onClick={async () => { if (await confirmDialog(`Remove ${ids.length} leads from their sequence?`)) run("remove"); }}>Remove from sequence</Button>
+      <Button variant="destructive" onClick={async () => { if (await confirmDialog(`Remove ${ids.length} leads from their sequence?`)) await run("remove"); }}>Remove from sequence</Button>
       <div className="flex items-end gap-2"><Field label="Set stage" className="flex-1"><Sel value={stage} onChange={setStage} placeholder="Choose stage..." options={[{ value: "", label: "Choose stage..." }, ...STAGES.map(s => ({ value: s, label: STAGE_LABEL[s] }))]} /></Field>
         <Button disabled={!stage} onClick={() => run("stage")}>Apply</Button></div>
     </Modal>
@@ -84,7 +86,8 @@ function AddMore({ seqs, stats, onClose, onDone }: { seqs: Sequence[]; stats: St
   const go = async () => {
     const seq = seqs.find(s => s.id === seqId); if (!seq) return;
     const e = enrolPatch(seq);
-    try { await api("/api/leads/bulk", { method: "PATCH", json: { query, set: e.set, addTags: e.addTags } }); toast.success(`Enrolled ${n ?? ""} leads`); onDone(); onClose(); } catch (er) { toast.error((er as Error).message); }
+    const t = toast.loading(`Enrolling ${n ?? ""} leads…`);
+    try { await api("/api/leads/bulk", { method: "PATCH", json: { query, set: e.set, addTags: e.addTags } }); t.success(`Enrolled ${n ?? ""} leads`); onDone(); onClose(); } catch (er) { t.error((er as Error).message); }
   };
   return (
     <Modal open onClose={onClose} title="Add more leads to a sequence">
@@ -95,7 +98,7 @@ function AddMore({ seqs, stats, onClose, onDone }: { seqs: Sequence[]; stats: St
         <Field label="Search"><Input value={q} onChange={e => setQ(e.target.value)} placeholder="Name, company, phone" /></Field>
         <div className="text-sm">{n === null ? "..." : `${n} matching leads not in a sequence`}</div>
       </div>
-      <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!n} onClick={async () => { if (await confirmDialog(`Enrol ${n} leads?`)) go(); }}>Enrol {n ?? ""}</Button></div>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!n} onClick={async () => { if (await confirmDialog(`Enrol ${n} leads?`)) await go(); }}>Enrol {n ?? ""}</Button></div>
     </Modal>
   );
 }
@@ -104,6 +107,8 @@ export function RunningTab() {
   const router = useRouter();
   const [seqs] = useStore("sequences"); const [templates] = useStore("templates"); const [settings, setSettings] = useSettings();
   const stats = useStats();
+  const queued = useQueuedMail();
+  const emailFull = useEmailFull();
   const seqId = settings.activeSequenceId && seqs.some(s => s.id === settings.activeSequenceId) ? settings.activeSequenceId : seqs[0]?.id ?? "";
   const seq = seqs.find(s => s.id === seqId);
   const [f, setF] = React.useState({ step: "all", st: "open", eq: "", ex: "", tz: "", tag: "", sort: "nextDueAt", dir: "asc" });
@@ -148,11 +153,15 @@ export function RunningTab() {
   const clearDue = async () => {
     if (!(await confirmDialog(`Push ${dueCount} due leads to tomorrow?`))) return;
     const t = startOfDay(new Date()); t.setDate(t.getDate() + 1);
-    try { await api("/api/leads/bulk", { method: "PATCH", json: { query: toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString() }), set: { nextDueAt: t.toISOString() } } }); toast.success("Cleared due today"); refresh(); } catch (e) { toast.error((e as Error).message); }
+    const progress = toast.loading("Clearing due leads…");
+    try { await api("/api/leads/bulk", { method: "PATCH", json: { query: toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString() }), set: { nextDueAt: t.toISOString() } } }); progress.success("Cleared due today"); refresh(); } catch (e) { progress.error((e as Error).message); }
   };
   const sendDue = async () => {
     if (!seq) return;
+    const release = startBatch();
+    if (!release) return toast.info("A batch of emails is already going out");
     stopRef.current = false;
+    const t = toast.loading("Collecting due emails…");
     try {
       const all: Lead[] = [];
       for (let p = 1; p < 40; p++) {
@@ -161,9 +170,11 @@ export function RunningTab() {
       }
       const acts = flatten(seq);
       const todo = all.filter(l => acts[l.stepIndex]?.kind === "email");
-      if (!todo.length) return toast.success("No due emails");
+      if (!todo.length) return t.info("No due emails");
+      t.dismiss();
       if (!(await confirmDialog(`Send ${todo.length} emails, about ${settings.sendSpacingSec}s apart? Keep this tab open.`))) return;
       let sent = 0, skipped = 0; setProg({ done: 0, total: todo.length, sent, skipped });
+      const sending = toast.loading(`Sending 0/${todo.length} emails…`, { label: "Stop", onClick: () => { stopRef.current = true; } });
       for (let i = 0; i < todo.length; i++) {
         if (stopRef.current) break;
         if (emailsSentToday() >= settings.dailyEmailCap) { toast.error("Daily cap reached, stopped"); break; }
@@ -172,34 +183,45 @@ export function RunningTab() {
         else {
           try {
             const text = renderTemplate(tpl.body, l, settings.userName, settings.company);
-            await sendLeadEmail(l, { to: l.email!.trim(), subject: renderTemplate(tpl.subject, l, settings.userName, settings.company), ...withSignature(text, settings) }); sent++;
-          } catch (e) { skipped++; toast.error(`${l.company}: ${(e as Error).message}`); }
+            const went = await inMailQueue(async () => {
+              const fresh = await getLead(l.id);
+              // already emailed or moved on by hand since the list was collected
+              if (fresh.stepIndex !== l.stepIndex) return false;
+              await sendLeadEmail(fresh, { to: l.email!.trim(), subject: renderTemplate(tpl.subject, l, settings.userName, settings.company), ...withSignature(text, settings) });
+              return true;
+            });
+            if (went) sent++; else skipped++;
+          } catch (e) { if (e instanceof SentButNotSaved) sent++; else skipped++; toast.error(`${l.company}: ${(e as Error).message}`); }
           if (i < todo.length - 1 && !stopRef.current) {
             const ms = settings.sendSpacingSec * 1000 * (0.7 + Math.random() * 0.6);
             for (let w = 0; w < ms && !stopRef.current; w += 500) await sleep(Math.min(500, ms - w));
           }
         }
         setProg({ done: i + 1, total: todo.length, sent, skipped });
+        sending.update(`Sending ${i + 1}/${todo.length} emails…`, i + 1, todo.length);
       }
-      toast.success(`Sent ${sent}, skipped ${skipped}`);
-    } catch (e) { toast.error((e as Error).message); } finally { setTimeout(() => setProg(null), 2500); refresh(); }
+      sending.success(`Sent ${sent}, skipped ${skipped}`);
+    } catch (e) { t.error((e as Error).message); } finally { release(); t.dismiss(); setTimeout(() => setProg(null), 2500); refresh(); }
   };
 
   const copy = (t?: string | null) => { if (t) { navigator.clipboard?.writeText(t); toast.success("Copied"); } };
   const markSelDone = async () => {
     if (!seq) return;
     const d = donePatch(seq);
-    try { await api("/api/leads/bulk", { method: "PATCH", json: { ids: [...sel], set: d.set, addTags: d.addTags } }); toast.success(`Marked ${sel.size} done`); setSel(new Set()); refresh(); }
-    catch (e) { toast.error((e as Error).message); }
+    const t = toast.loading(`Marking ${sel.size} done…`);
+    try { await api("/api/leads/bulk", { method: "PATCH", json: { ids: [...sel], set: d.set, addTags: d.addTags } }); t.success(`Marked ${sel.size} done`); setSel(new Set()); refresh(); }
+    catch (e) { t.error((e as Error).message); }
   };
   const syncLogs = async () => {
     if (!seq) return;
     if (!(await confirmDialog("Move leads forward to match the calls and emails already logged? Steps only move forward; finished leads are untouched."))) return;
+    const t = toast.loading("Reading call and email logs…");
     try {
       const acts = flatten(seq);
       const r = await api<{ rows: { id: string; stepIndex: number; sequenceStart: string | null; types: string[]; lastCallAt: string | null; lastActivityAt: string | null; loggedCall: string | null; loggedAny: string | null }[] }>(`/api/sequence-logs?sequenceId=${seqId}`);
       let n = 0;
-      for (const l of r.rows) {
+      for (const [i, l] of r.rows.entries()) {
+        t.update(`Syncing ${i + 1}/${r.rows.length} leads…`, i + 1, r.rows.length);
         let idx = 0;
         for (const t of l.types) { if (idx >= acts.length) break; if (t === "skip" || t === acts[idx].kind) idx++; }
         const newer = (a: string | null, b: string | null) => !!a && (!b || +new Date(a) > +new Date(b));
@@ -210,8 +232,8 @@ export function RunningTab() {
         if (!Object.keys(set).length) continue;
         await api(`/api/leads/${l.id}`, { method: "PATCH", json: { set, addTags: tags } }); n++;
       }
-      toast.success(n ? `Updated ${n} leads` : "Nothing to update"); refresh();
-    } catch (e) { toast.error((e as Error).message); }
+      t.success(n ? `Updated ${n} leads` : "Nothing to update"); refresh();
+    } catch (e) { t.error((e as Error).message); }
   };
   const allSel = data.rows.length > 0 && data.rows.every(r => sel.has(r.id));
   const sortBy = (k: string) => set({ sort: k, dir: f.sort === k && f.dir === "asc" ? "desc" : "asc" });
@@ -223,7 +245,7 @@ export function RunningTab() {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={() => setAddMore(true)}>Add more</Button>
         <Button onClick={startDue} disabled={!dueCount}>Start due today ({dueCount} left)</Button>
-        <Button variant="secondary" onClick={sendDue} disabled={!!prog || !dueCount}>Send due emails</Button>
+        <Button variant="secondary" onClick={sendDue} disabled={!!prog || !dueCount || emailFull}>{emailFull ? EMAIL_FULL : "Send due emails"}</Button>
         <Button variant="outline" onClick={syncLogs} title="Move steps forward to match calls and emails already logged">Sync from logs</Button>
         <Button variant="outline" onClick={clearDue} disabled={!dueCount}>Clear due today</Button>
         {sel.size > 0 && <Button variant="secondary" onClick={() => setBulkEdit(true)}>Edit {sel.size} selected</Button>}
@@ -245,7 +267,7 @@ export function RunningTab() {
         <Field label="Sequence tag"><Sel className="min-w-32" value={f.tag} onChange={v => set({ tag: v })} options={[{ value: "", label: "All" }, ...(stats?.tags ?? []).map(t => ({ value: t.tag, label: `${t.tag} (${t.count})` }))]} /></Field>
       </div>
       {foreign && <div className="rounded-lg border border-border bg-muted/50 p-2 text-sm">Some leads belong to a sequence that is not in this browser. Step labels are shown; <Link className="text-primary underline" href="/settings">import your settings</Link> to restore it.</div>}
-      <div className="rounded-xl border border-border">
+      <div aria-busy={loading} className={cn("rounded-xl border border-border transition-opacity", loading && "opacity-60")}>
         <Table>
           <TableHeader className="bg-muted/50 text-xs uppercase"><TableRow>
             <TableHead><Checkbox aria-label="Select all" checked={allSel} onCheckedChange={v => setSel(v ? new Set(data.rows.map(r => r.id)) : new Set())} /></TableHead>
@@ -273,7 +295,7 @@ export function RunningTab() {
                           {l.phone ? <Button size="xs" onClick={() => { placeCall(l.phone!); go(l.id); }}>Dial</Button> : <span className="text-xs text-muted-foreground">No phone</span>}
                         </>}
                         {a?.kind === "email" && <>
-                          {isEmail(l.email) ? <Button size="xs" onClick={() => setCompose(l)}>Email</Button> : <span className="text-xs text-muted-foreground">No email</span>}
+                          {isEmail(l.email) ? <Button size="xs" loading={queued.has(`lead:${l.id}`)} disabled={emailFull} onClick={() => setCompose(l)}>{emailFull ? EMAIL_FULL : "Email"}</Button> : <span className="text-xs text-muted-foreground">No email</span>}
                           <Button size="xs" variant="outline" onClick={() => skipStep(l).catch(e => toast.error(e.message))}>Skip</Button>
                         </>}
                         {a?.kind === "text" && <>
@@ -281,7 +303,7 @@ export function RunningTab() {
                           {l.phone && <Button size="xs" onClick={() => window.open(`sms:${l.phone}?body=${encodeURIComponent(a.smsBody ?? "")}`, "_self")}>Text</Button>}
                         </>}
                         {!a && <Button size="xs" variant="outline" onClick={() => go(l.id)}>Open</Button>}
-                        {ls && <Button size="xs" variant="ghost" title="Keep in the sequence but mark it finished" onClick={() => { const d = donePatch(ls); patchLead(l.id, { set: d.set, addTags: d.addTags }).then(refresh).catch(e => toast.error(e.message)); }}>Mark done</Button>}
+                        {ls && <Button size="xs" variant="ghost" title="Keep in the sequence but mark it finished" onClick={() => { const d = donePatch(ls); return patchLead(l.id, { set: d.set, addTags: d.addTags }).then(refresh).catch(e => toast.error(e.message)); }}>Mark done</Button>}
                       </div>
                     )}
                   </TableCell>
@@ -303,10 +325,10 @@ export function RunningTab() {
         </Table>
       </div>
       <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>{data.total} leads</span>
-        <div className="flex items-center gap-2"><Button size="xs" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</Button><span>{page} / {pages}</span><Button size="xs" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>
+        <span className="flex items-center gap-1.5">{data.total} leads{loading && <Loader2 className="size-3.5 animate-spin" aria-label="Loading" />}</span>
+        <div className="flex items-center gap-2"><Button size="xs" variant="outline" disabled={loading || page <= 1} onClick={() => setPage(page - 1)}>Prev</Button><span>{page} / {pages}</span><Button size="xs" variant="outline" disabled={loading || page >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>
       </div>
-      {compose && <EmailCompose lead={compose} seq={seqs.find(s => s.id === compose.sequenceId)} onClose={() => setCompose(null)} />}
+      {compose && <EmailCompose key={compose.id} lead={compose} seq={seqs.find(s => s.id === compose.sequenceId)} onClose={() => setCompose(null)} />}
       {bulkEdit && <BulkEdit ids={[...sel]} onClose={() => setBulkEdit(false)} onDone={() => { setSel(new Set()); refresh(); }} />}
       {addMore && <AddMore seqs={seqs} stats={stats} onClose={() => setAddMore(false)} onDone={refresh} />}
     </div>

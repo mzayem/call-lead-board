@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Pie, PieChart, Cell as PCell, ResponsiveContainer, Tooltip } from "recharts";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -9,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/app/toast";
-import { api, enrol, sendLeadEmail } from "@/lib/client";
+import { api, enrol, getLead, SentButNotSaved, sendLeadEmail } from "@/lib/client";
+import { EMAIL_FULL, inMailQueue, queueMail, startBatch, useEmailFull } from "@/lib/mail-queue";
 import { withSignature } from "@/lib/signature";
 import { useSettings, useStore, notifyChanged } from "@/lib/store";
 import { renderTemplate } from "@/lib/sequence";
 import { EQUIPMENT, EQUIP_LABEL, SCOPES, STAGES, STAGE_LABEL, STATE_NAMES } from "@/lib/constants";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Progress } from "@/components/ui/progress";
 import { fetchAll, ageMonths, Sel } from "./util";
 import { COLS, colLabel, scopeCols, defaultVisible } from "./columns";
 import { QUICK_ALL } from "./filters";
@@ -29,41 +29,66 @@ const Modal = ({ open, onClose, title, children, wide }: BaseProps & { title: st
 );
 const Lbl = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">{t}{children}</label>;
 
+type Settings = ReturnType<typeof useSettings>[0];
+function compose(l: Lead, subject: string, body: string, settings: Settings) {
+  return { to: l.email!, subject: renderTemplate(subject, l, settings.userName, settings.company), ...withSignature(renderTemplate(body, l, settings.userName, settings.company), settings) };
+}
+const sendOne = async (l: Lead, subject: string, body: string, settings: Settings) => sendLeadEmail(await getLead(l.id), compose(l, subject, body, settings));
+
+/** Spaced-out send that carries on after the dialog closes; single emails can slot in between. */
+async function sendBatch(leads: Lead[], subject: string, body: string, settings: Settings, release: () => void) {
+  let stopped = false, sent = 0;
+  const failed: string[] = [];
+  const t = toast.loading(`Sending 0/${leads.length} emails…`, { label: "Stop", onClick: () => { stopped = true; } });
+  try {
+    for (const [i, l] of leads.entries()) {
+      if (stopped) break;
+      try { await inMailQueue(() => sendOne(l, subject, body, settings)); sent++; }
+      catch (e) {
+        if (e instanceof SentButNotSaved) { sent++; toast.error(`${l.company}: ${e.message}`); }
+        else { failed.push(l.company); if (/cap/i.test((e as Error).message)) { toast.error((e as Error).message); break; } }
+      }
+      t.update(`Sending ${i + 1}/${leads.length} emails…`, i + 1, leads.length);
+      if (i === leads.length - 1) break;
+      const ms = settings.sendSpacingSec * 1000 * (0.7 + Math.random() * 0.6);
+      for (let w = 0; w < ms && !stopped; w += 500) await new Promise(r => setTimeout(r, Math.min(500, ms - w)));
+    }
+  } finally { release(); }
+  const summary = `Sent ${sent} of ${leads.length} email(s)`;
+  if (failed.length) t.error(`${summary}. Failed: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` and ${failed.length - 3} more` : ""}`);
+  else t.success(summary);
+}
+
 export function BulkEmailModal({ open, onClose, resolve, preset }: BaseProps & { resolve: () => Promise<Lead[]>; preset?: Lead[] }) {
   const [settings] = useSettings();
   const [templates] = useStore("templates");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [subject, setSubject] = useState(""); const [body, setBody] = useState("");
-  const [running, setRunning] = useState(false); const [done, setDone] = useState(0); const [fail, setFail] = useState(0);
   const [tpl, setTpl] = useState("");
-  const stop = useRef(false);
-  useEffect(() => { if (open) { setDone(0); setFail(0); (preset ? Promise.resolve(preset) : resolve()).then(l => setLeads(l.filter(x => x.email))).catch(e => toast.error(e.message)); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const emailFull = useEmailFull();
+  useEffect(() => { if (open) { (preset ? Promise.resolve(preset) : resolve()).then(l => setLeads(l.filter(x => x.email))).catch(e => toast.error(e.message)); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (id: string) => { const t = templates.find(x => x.id === id); if (t) { setSubject(t.subject); setBody(t.body); } };
-  async function run() {
-    stop.current = false; setRunning(true); setDone(0); setFail(0);
-    let d = 0, f = 0;
-    for (const l of leads) {
-      if (stop.current) break;
-      try {
-        await sendLeadEmail(l, { to: l.email!, subject: renderTemplate(subject, l, settings.userName, settings.company), ...withSignature(renderTemplate(body, l, settings.userName, settings.company), settings) });
-        d++; setDone(d);
-      } catch (e) { f++; setFail(f); if (/cap/i.test((e as Error).message)) { toast.error((e as Error).message); break; } }
-      if (stop.current) break;
-      await new Promise(r => setTimeout(r, settings.sendSpacingSec * 1000 * (0.7 + Math.random() * 0.6)));
+  function run() {
+    if (leads.length === 1) {
+      const l = leads[0];
+      if (queueMail({ key: `lead:${l.id}`, label: `email to ${l.company}`, send: () => sendOne(l, subject, body, settings) })) onClose();
+      return;
     }
-    setRunning(false); toast.success(`Sent ${d} email(s)${f ? `, ${f} failed` : ""}`);
+    const release = startBatch();
+    if (!release) return toast.info("A batch of emails is already going out");
+    void sendBatch(leads, subject, body, settings, release);
+    onClose();
   }
   return (
-    <Modal open={open} onClose={() => { if (!running) onClose(); }} title={`Email ${leads.length} selected`} wide>
+    <Modal open={open} onClose={onClose} title={`Email ${leads.length} selected`} wide>
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-muted-foreground">Only leads with an email are included. Sends one by one, about {settings.sendSpacingSec}s apart (±30%). Keep this tab open.</p>
+        <p className="text-xs text-muted-foreground">Only leads with an email are included. Sends in the background, one by one, about {settings.sendSpacingSec}s apart (±30%). Keep this tab open.</p>
         <Sel label="Template" className="w-full" value={tpl} onChange={v => { setTpl(v); pick(v); }} options={[{ value: "", label: "Pick a template…" }, ...templates.map(t => ({ value: t.id, label: t.name }))]} />
         <Lbl t="Subject"><Input value={subject} onChange={e => setSubject(e.target.value)} /></Lbl>
         <Lbl t="Body (merge fields like {{first}} {{company}})"><Textarea rows={8} value={body} onChange={e => setBody(e.target.value)} /></Lbl>
-        {(running || done > 0) && <div><Progress value={(done + fail) / Math.max(1, leads.length) * 100} /><p className="mt-1 text-xs">{done} sent, {fail} failed of {leads.length}</p></div>}
       </div>
       <DialogFooter>
-        {running ? <Button variant="destructive" onClick={() => { stop.current = true; }}>Stop</Button> : <><Button variant="outline" onClick={onClose}>Close</Button><Button disabled={!subject || !body || !leads.length} onClick={run}>Send {leads.length}</Button></>}
+        <Button variant="outline" onClick={onClose}>Close</Button><Button disabled={emailFull || !subject || !body || !leads.length} onClick={run}>{emailFull ? EMAIL_FULL : `Send ${leads.length}`}</Button>
       </DialogFooter>
     </Modal>
   );
@@ -75,8 +100,9 @@ export function SequenceModal({ open, onClose, resolve }: BaseProps & { resolve:
   async function go() {
     const seq = seqs.find(s => s.id === id); if (!seq) return;
     setBusy(true);
-    try { const ls = await resolve(); const [y, m, d] = date.split("-").map(Number); await enrol(ls.map(l => l.id), seq, new Date(y, m - 1, d, 9)); toast.success(`Added ${ls.length} to ${seq.name}`); onClose(); }
-    catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    const t = toast.loading(`Adding to ${seq.name}…`);
+    try { const ls = await resolve(); const [y, m, d] = date.split("-").map(Number); await enrol(ls.map(l => l.id), seq, new Date(y, m - 1, d, 9)); t.success(`Added ${ls.length} to ${seq.name}`); onClose(); }
+    catch (e) { t.error((e as Error).message); } finally { setBusy(false); }
   }
   return (
     <Modal open={open} onClose={onClose} title="Add to sequence">
@@ -94,10 +120,11 @@ export function BulkEditModal({ open, onClose, target, owners }: BaseProps & { t
   async function go() {
     const set: Record<string, unknown> = {}; if (stage) set.stage = stage; if (owner) set.owner = owner === "__none__" ? null : owner;
     setBusy(true);
+    const t = toast.loading(`Updating ${target.count} lead(s)…`);
     try {
       await api("/api/leads/bulk", { method: "PATCH", json: { ...(target.query !== undefined ? { query: target.query } : { ids: target.ids }), set, addTags: add.split(",").map(s => s.trim()).filter(Boolean), removeTags: rem.split(",").map(s => s.trim()).filter(Boolean) } });
-      notifyChanged(); toast.success(`Updated ${target.count} lead(s)`); onClose();
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+      notifyChanged(); t.success(`Updated ${target.count} lead(s)`); onClose();
+    } catch (e) { t.error((e as Error).message); } finally { setBusy(false); }
   }
   return (
     <Modal open={open} onClose={onClose} title={`Bulk edit ${target.count} lead(s)`}>
@@ -167,7 +194,7 @@ export function AddCarrierModal({ open, onClose, scope }: BaseProps & { scope: s
         <div className="flex flex-col gap-3">
           <form className="flex gap-2" onSubmit={e => { e.preventDefault(); lookup(); }}>
             <Sel label="Lookup by" value={qt} onChange={setQt} options={[{ value: "dot", label: "USDOT" }, { value: "mc", label: "MC" }, { value: "name", label: "Name" }]} />
-            <Input aria-label="Lookup value" value={qv} onChange={e => setQv(e.target.value)} placeholder="Number or name" /><Button type="submit" disabled={busy || !qv.trim()}>Look up</Button>
+            <Input aria-label="Lookup value" value={qv} onChange={e => setQv(e.target.value)} placeholder="Number or name" /><Button type="submit" loading={busy} disabled={!qv.trim()}>Look up</Button>
           </form>
           {found && <div className="rounded-xl border border-border p-3 text-sm">
             <div className="font-medium">{found.company}</div>
@@ -181,7 +208,7 @@ export function AddCarrierModal({ open, onClose, scope }: BaseProps & { scope: s
           <Lbl t="Equipment"><Sel className="w-full" value={m.equipment ?? ""} onChange={v => up("equipment", v)} options={[{ value: "", label: "—" }, ...EQUIPMENT.map(x => ({ value: x, label: EQUIP_LABEL[x] }))]} /></Lbl>
           <Lbl t="Stage"><Sel className="w-full" value={m.stage} onChange={v => up("stage", v)} options={STAGES.map(s => ({ value: s, label: STAGE_LABEL[s] }))} /></Lbl>
           <div className="col-span-2"><Lbl t="First note"><Textarea rows={2} value={m.note ?? ""} onChange={e => up("note", e.target.value)} /></Lbl></div>
-          <div className="col-span-2 flex justify-end"><Button type="submit" disabled={busy}>Save</Button></div>
+          <div className="col-span-2 flex justify-end"><Button type="submit" loading={busy}>Save</Button></div>
         </form>
       )}
     </Modal>

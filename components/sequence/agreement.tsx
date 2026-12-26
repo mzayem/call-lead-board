@@ -6,7 +6,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useStore, useSettings } from "@/lib/store";
-import { api, logActivity } from "@/lib/client";
+import { afterSend, api, logActivity } from "@/lib/client";
+import { EMAIL_FULL, queueMail, useEmailFull, useQueuedMail } from "@/lib/mail-queue";
 import type { Lead } from "@/lib/types";
 import { toast } from "@/components/app/toast";
 import { offerLink } from "@/lib/offers";
@@ -28,6 +29,8 @@ export function AgreementTab() {
   const [d, setD] = React.useState({ title: kept?.title ?? "Dispatch Service Agreement", body: kept?.body ?? "", company: kept?.company ?? settings.company, dispatcher: kept?.dispatcher ?? settings.userName, commission: kept?.commission ?? settings.commissionRate, logo: kept?.logo });
   const [terms, setTerms] = React.useState(""); const [checked, setChecked] = React.useState<Set<string>>(new Set(["scope", "fee", "nocontract"]));
   const [lead, setLead] = React.useState<Lead | null>(null);
+  const queued = useQueuedMail();
+  const emailFull = useEmailFull();
   const build = () => { const body = CLAUSES.filter(c => checked.has(c.id)).map((c, i) => `${i + 1}. ${c.text}`).join("\n\n") + (terms.trim() ? `\n\n${terms.trim()}` : ""); setD(x => ({ ...x, body })); };
   const merge = (t: string, carrier: string) => t.replace(/\{\{carrier\}\}/g, carrier).replace(/\{\{dispatcher\}\}/g, d.dispatcher || "[dispatcher]").replace(/\{\{company\}\}/g, d.company || "[company]").replace(/\{\{commission\}\}/g, String(d.commission));
   const carrierName = lead ? lead.company : "[Carrier]";
@@ -41,7 +44,7 @@ export function AgreementTab() {
   const needCarrier = () => { if (!lead) { toast.error("Choose a carrier first"); return false; } return true; };
   const logo = (file?: File) => { if (!file) return; if (file.size > 100_000) return toast.error("Logo must be under 100KB"); const r = new FileReader(); r.onload = () => setD(x => ({ ...x, logo: String(r.result) })); r.readAsDataURL(file); };
   const [ask, setAsk] = React.useState<"preview" | "test" | null>(null);
-  const submitAsk = (to: string) => { const kind = ask; setAsk(null); if (!kind) return; run(async () => { if (!isEmail(to)) throw new Error("Invalid email"); await email(to, kind === "preview" ? `[Preview] ${d.title}` : `[Test] ${d.title}`); toast.success(kind === "preview" ? "Preview sent" : "Test sent"); }); };
+  const submitAsk = (to: string) => { const kind = ask; setAsk(null); if (!kind) return; if (!isEmail(to)) return toast.error("Invalid email"); queueMail({ key: `agreement-${kind}:${to}`, label: `agreement ${kind} to ${to}`, send: () => email(to, `[${kind === "preview" ? "Preview" : "Test"}] ${d.title}`) }); };
   const run = (fn: () => Promise<void>) => fn().catch(e => toast.error((e as Error).message));
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -68,14 +71,19 @@ export function AgreementTab() {
           <LeadPicker onPick={setLead} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={!kept} onClick={() => run(async () => { window.open(await link(), "_blank"); })}>Open the link</Button>
-            <Button size="sm" variant="outline" disabled={!kept} onClick={() => setAsk("preview")}>Email me a preview</Button>
-            <Button size="sm" variant="outline" disabled={!kept} onClick={() => setAsk("test")}>Email me a test</Button>
-            <Button size="sm" disabled={!kept} onClick={() => run(async () => {
-              if (!needCarrier()) return; if (!isEmail(lead!.email)) throw new Error("Carrier has no valid email");
-              await email(lead!.email!, `${d.company}: ${d.title}`);
-              setAg(p => ({ ...p, sent: [{ leadId: lead!.id, at: new Date().toISOString(), to: lead!.email! }, ...p.sent] }));
-              await logActivity({ leadId: lead!.id, type: "agreement", subject: d.title, note: `Agreement sent to ${lead!.email}` }); toast.success("Agreement sent");
-            })}>Send agreement</Button>
+            <Button size="sm" variant="outline" disabled={!kept || emailFull} onClick={() => setAsk("preview")}>{emailFull ? EMAIL_FULL : "Email me a preview"}</Button>
+            <Button size="sm" variant="outline" disabled={!kept || emailFull} onClick={() => setAsk("test")}>{emailFull ? EMAIL_FULL : "Email me a test"}</Button>
+            <Button size="sm" disabled={!kept || emailFull} loading={!!lead && queued.has(`agreement:${lead.id}`)} onClick={() => {
+              if (!needCarrier()) return; if (!isEmail(lead!.email)) return toast.error("Carrier has no valid email");
+              const carrier = lead!, to = carrier.email!;
+              queueMail({ key: `agreement:${carrier.id}`, label: `agreement to ${carrier.company}`, send: async () => {
+                await email(to, `${d.company}: ${d.title}`);
+                await afterSend(async () => {
+                  setAg(p => ({ ...p, sent: [{ leadId: carrier.id, at: new Date().toISOString(), to }, ...p.sent] }));
+                  await logActivity({ leadId: carrier.id, type: "agreement", subject: d.title, note: `Agreement sent to ${to}` });
+                });
+              } });
+            }}>{emailFull ? EMAIL_FULL : "Send agreement"}</Button>
           </div>
           {!kept && <p className="text-xs text-muted-foreground">Keep the agreement before sending.</p>}
           {ag.sent.length > 0 && <div className="text-xs text-muted-foreground">Sent: {ag.sent.slice(0, 5).map(s => `${s.to} (${new Date(s.at).toLocaleDateString()})`).join(", ")}</div>}

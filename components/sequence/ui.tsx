@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/app/select-field";
 import { cn } from "cn";
 import { api } from "@/lib/client";
+import { EMAIL_FULL, useEmailFull } from "@/lib/mail-queue";
 import type { Lead } from "@/lib/types";
 
 
@@ -88,13 +89,14 @@ export const THEMES = {
 export function PromptDialog({ open, title, label, onSubmit, onClose }: { open: boolean; title: string; label: string; onSubmit: (v: string) => void; onClose: () => void }) {
   const [v, setV] = React.useState("");
   React.useEffect(() => { if (open) setV(""); }, [open]);
+  const emailFull = useEmailFull();
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
         <form className="space-y-3" onSubmit={e => { e.preventDefault(); onSubmit(v.trim()); }}>
           <Field label={label}><Input type="email" autoFocus value={v} onChange={e => setV(e.target.value)} /></Field>
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button><Button type="submit" size="sm" disabled={!v.trim()}>Send</Button></div>
+          <div className="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button><Button type="submit" size="sm" disabled={emailFull || !v.trim()}>{emailFull ? EMAIL_FULL : "Send"}</Button></div>
         </form>
       </DialogContent>
     </Dialog>

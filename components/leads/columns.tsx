@@ -5,6 +5,7 @@ import { Copy, Phone, Mail, Plus, X, ExternalLink } from "lucide-react";
 import type { Lead, ResearchLink } from "@/lib/types";
 import { STAGES, STAGE_LABEL, EQUIP_LABEL, DISP_LABEL } from "@/lib/constants";
 import { placeCall } from "@/lib/client";
+import { EMAIL_FULL, useEmailFull } from "@/lib/mail-queue";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -80,6 +81,15 @@ export type CellCtx = {
   compose: (l: Lead) => void;
 };
 
+function EmailLink({ l, ctx }: { l: Lead; ctx: CellCtx }) {
+  const full = useEmailFull();
+  return (
+    <>
+      <Button variant="link" size="xs" disabled={full} className="h-auto min-w-0 justify-start gap-1 px-0 text-xs font-normal text-foreground hover:text-primary" onClick={() => ctx.compose(l)}><Mail className="shrink-0" /><span className="truncate">{l.email}</span></Button>
+      {full && <span className="text-destructive">{EMAIL_FULL}</span>}
+    </>
+  );
+}
 function Notes({ l, ctx }: { l: Lead; ctx: CellCtx }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState("");
@@ -126,7 +136,7 @@ export function Cell({ id, l, ctx }: { id: string; l: Lead; ctx: CellCtx }) {
         {l.phone ? <div className="flex items-center gap-1"><span className="tabular-nums">{fmtPhone(l.phone)}</span>
           <Button variant="ghost" size="icon-xs" className="size-4" aria-label="Copy phone" onClick={() => copy(l.phone!)}><Copy /></Button>
           <button type="button" aria-label="Copy number to call" title="Copy number" onClick={() => placeCall(l.phone!)} className="inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-primary-foreground"><Phone className="size-3" />Call</button></div> : <span className="text-muted-foreground">No phone</span>}
-        {l.email ? <Button variant="link" size="xs" className="h-auto min-w-0 justify-start gap-1 px-0 text-xs font-normal text-foreground hover:text-primary" onClick={() => ctx.compose(l)}><Mail className="shrink-0" /><span className="truncate">{l.email}</span></Button> : <span className="text-muted-foreground">No email</span>}
+        {l.email ? <EmailLink l={l} ctx={ctx} /> : <span className="text-muted-foreground">No email</span>}
       </div>);
     case "state": return <div className="text-xs"><div>{l.state ?? "—"}{l.city ? ` · ${l.city}` : ""}</div><LocalTime lead={l} /></div>;
     case "mcdot": return (

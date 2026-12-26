@@ -93,6 +93,11 @@ export async function nextDueLead(seqId: string): Promise<{ id: string; resumed:
   return { id: pick.id, resumed: !!open.rows[0] && open.rows[0].id !== first.rows[0].id };
 }
 export function emailsSentToday() { const l = getStore("emailLog"); return l.day === new Date().toDateString() ? l.sent : 0; }
+/** The email went out but recording it failed, so it must not be sent again. */
+export class SentButNotSaved extends Error {}
+export async function afterSend<T>(save: () => Promise<T>): Promise<T> {
+  try { return await save(); } catch (e) { throw new SentButNotSaved(`Email sent, but not recorded: ${(e as Error).message}`); }
+}
 /** Send a real email via SMTP and apply side effects. Throws if the daily cap is reached. */
 export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string; text: string; html?: string }) {
   const s = getStore("settings");
@@ -104,8 +109,10 @@ export async function sendLeadEmail(lead: Lead, o: { to: string; subject: string
   const addTags = ["Contacted", "Emailed"];
   const seq = seqFor(lead.sequenceId);
   if (seq && currentAction(seq, lead)?.kind === "email") { const a = advancePatch(seq, lead); Object.assign(set, a.set); addTags.push(...a.addTags); }
-  await logActivity({ leadId: lead.id, type: "email", subject: o.subject, body: o.text });
-  return patchLead(lead.id, { set, inc: { emailCount: 1 }, addTags });
+  return afterSend(async () => {
+    await logActivity({ leadId: lead.id, type: "email", subject: o.subject, body: o.text });
+    return patchLead(lead.id, { set, inc: { emailCount: 1 }, addTags });
+  });
 }
 /** Re-date every running lead against the current calendar (after days off change). Returns how many moved. */
 export async function resyncDueDates(): Promise<number> {

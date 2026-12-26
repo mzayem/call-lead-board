@@ -6,7 +6,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore, useSettings } from "@/lib/store";
-import { api, logActivity } from "@/lib/client";
+import { afterSend, api, logActivity } from "@/lib/client";
+import { EMAIL_FULL, queueMail, useEmailFull } from "@/lib/mail-queue";
 import type { Lead, LoadOffer } from "@/lib/types";
 import { toast } from "@/components/app/toast";
 import { confirmDialog } from "@/components/app/lead-bits";
@@ -37,7 +38,8 @@ function OfferEditor({ offer, onClose }: { offer: Offer; onClose: () => void }) 
     const r = new FileReader(); r.onload = () => up({ logo: String(r.result) }); r.readAsDataURL(file);
   };
   const [ask, setAsk] = React.useState(false);
-  const submitAsk = async (to: string) => { setAsk(false); if (!isEmail(to)) return toast.error("Invalid email"); try { await sendTo(to, "[Preview] "); toast.success("Preview sent"); } catch (e) { toast.error((e as Error).message); } };
+  const emailFull = useEmailFull();
+  const submitAsk = (to: string) => { setAsk(false); if (!isEmail(to)) return toast.error("Invalid email"); queueMail({ key: `offer-preview:${o.id}:${to}`, label: `offer preview to ${to}`, send: () => sendTo(to, "[Preview] ") }); };
   const summary = `${f.origin} to ${f.destination}, ${money(f.rate)}`;
   const link = async () => offerLink("offer", await publicPayload(o, settings));
   const sendTo = async (to: string, subjectPrefix: string) => {
@@ -74,10 +76,16 @@ function OfferEditor({ offer, onClose }: { offer: Offer; onClose: () => void }) 
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={async () => { const u = await link(); window.open(u, "_blank"); }}>Open the link</Button>
-          <Button variant="outline" onClick={() => setAsk(true)}>Email me a preview</Button>
-          <Button variant="secondary" onClick={async () => {
+          <Button variant="outline" disabled={emailFull} onClick={() => setAsk(true)}>{emailFull ? EMAIL_FULL : "Email me a preview"}</Button>
+          <Button variant="secondary" disabled={emailFull} onClick={() => {
             if (!isEmail(f.customerEmail)) return toast.error("Customer email required");
-            try { await sendTo(f.customerEmail!, ""); save(true); if (f.customerId) await logActivity({ leadId: f.customerId, type: "offer", subject: summary }); toast.success("Offer sent"); onClose(); } catch (e) { toast.error((e as Error).message); } }}>Send now</Button>
+            save(true);
+            const queuedNow = queueMail({ key: `offer:${o.id}`, label: `offer to ${f.customerEmail}`, send: async () => {
+              await sendTo(f.customerEmail!, "");
+              await afterSend(async () => { if (f.customerId) await logActivity({ leadId: f.customerId, type: "offer", subject: summary }); });
+            } });
+            if (queuedNow) onClose();
+          }}>{emailFull ? EMAIL_FULL : "Send now"}</Button>
           <Button onClick={() => save()}>Save</Button>
         </div>
       </div>

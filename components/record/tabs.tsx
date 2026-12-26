@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import type { Lead, LeadExtras } from "@/lib/types";
-import { api, logActivity, patchLead } from "@/lib/client";
+import { afterSend, api, logActivity, patchLead } from "@/lib/client";
+import { EMAIL_FULL, queueMail, useEmailFull, useQueuedMail } from "@/lib/mail-queue";
 import { setStore, useSettings, useStore } from "@/lib/store";
 import { EQUIPMENT, EQUIP_LABEL, STAGES, STAGE_LABEL, STATE_NAMES, TZ_LIST } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ export type Ctx = {
   setField: (field: string, value: unknown) => Promise<void>;
   setFollowUp: (d: { date: string; time: string; priority: string; remind: boolean }) => Promise<void>;
   enrich: () => Promise<void>;
+  enriching: boolean;
   del: () => Promise<void>;
 };
 const L = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="block text-xs text-muted-foreground">{t}<div className="mt-0.5 text-foreground">{children}</div></label>;
@@ -99,7 +101,7 @@ function Profile({ c }: { c: Ctx }) {
         <L t="Equipment notes"><Textarea aria-label="Equipment notes" className="min-h-14" defaultValue={ex.equipmentNotes ?? ""} onBlur={e => setEx({ equipmentNotes: e.target.value })} /></L>
       </fieldset>
       <L t="Notes"><Textarea aria-label="Notes" className="min-h-20" defaultValue={lead.note ?? ""} key={lead.note ?? ""} onBlur={e => { if (e.target.value !== (lead.note ?? "")) c.setField("note", e.target.value); }} /></L>
-      <div className="flex gap-2"><Button size="sm" variant="outline" onClick={c.enrich}>Enrich from FMCSA</Button><Button size="sm" variant="destructive" onClick={c.del}>Delete lead</Button></div>
+      <div className="flex gap-2"><Button size="sm" variant="outline" onClick={c.enrich} loading={c.enriching}>Enrich from FMCSA</Button><Button size="sm" variant="destructive" onClick={c.del}>Delete lead</Button></div>
     </div>
   );
 }
@@ -107,22 +109,24 @@ function Profile({ c }: { c: Ctx }) {
 const b64url = (o: unknown) => { const b = new TextEncoder().encode(JSON.stringify(o)); let s = ""; b.forEach(x => (s += String.fromCharCode(x))); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 function Agreement({ c }: { c: Ctx }) {
   const { lead } = c; const [s] = useSettings(); const [ag] = useStore("agreement");
-  const [to, setTo] = useState(lead.email ?? ""); const [comm, setComm] = useState(String(s.commissionRate)); const [busy, setBusy] = useState(false);
+  const [to, setTo] = useState(lead.email ?? ""); const [comm, setComm] = useState(String(s.commissionRate));
+  const sending = useQueuedMail().has(`agreement:${lead.id}`);
+  const emailFull = useEmailFull();
   const merge = (t: string) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => ({ carrier: lead.company, dispatcher: s.userName, company: s.company, commission: comm } as Record<string, string>)[k] ?? "");
   const kept = ag.kept;
   const sent = ag.sent.filter(x => x.leadId === lead.id);
   if (!kept) return <div className="text-sm">No agreement saved yet. <Link href="/sequence?tab=agreement" className="text-primary underline">Create one in Sequences → Agreement</Link>.</div>;
-  async function send() {
+  function send() {
     if (!kept || !to.trim()) return toast.error("Driver email required");
-    setBusy(true);
-    try {
+    queueMail({ key: `agreement:${lead.id}`, label: `agreement to ${to}`, send: async () => {
       const payload = { leadId: lead.id, carrier: lead.company, to, title: merge(kept.title), body: merge(kept.body), company: s.company, dispatcher: s.userName, commission: comm, logo: kept.logo, at: new Date().toISOString() };
       const link = `${location.origin}/sign#${b64url(payload)}`;
       await api("/api/email/send", { method: "POST", json: { to, subject: `${merge(kept.title)} - please review and sign`, text: `Hi,\n\nPlease review and sign the agreement here:\n${link}\n\nThanks,\n${s.userName}${s.company ? `\n${s.company}` : ""}` } });
-      setStore("agreement", a => ({ ...a, sent: [...a.sent, { leadId: lead.id, at: payload.at, to }] }));
-      await logActivity({ leadId: lead.id, type: "agreement", subject: payload.title, note: `Sent to ${to}` });
-      toast.success("Agreement sent");
-    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+      await afterSend(async () => {
+        setStore("agreement", a => ({ ...a, sent: [...a.sent, { leadId: lead.id, at: payload.at, to }] }));
+        await logActivity({ leadId: lead.id, type: "agreement", subject: payload.title, note: `Sent to ${to}` });
+      });
+    } });
   }
   return (
     <div className="space-y-3">
@@ -131,7 +135,7 @@ function Agreement({ c }: { c: Ctx }) {
         <L t="Commission %"><Input aria-label="Commission" value={comm} onChange={e => setComm(e.target.value)} /></L>
       </div>
       <div className="max-h-80 overflow-auto rounded-md border border-border bg-card p-3 text-sm"><div className="mb-2 font-semibold">{merge(kept.title)}</div><div className="whitespace-pre-wrap">{merge(kept.body)}</div></div>
-      <Button size="sm" onClick={send} disabled={busy}>{busy ? "Sending..." : "Send agreement"}</Button>
+      <Button size="sm" onClick={send} loading={sending} disabled={emailFull}>{emailFull ? EMAIL_FULL : sending ? "Sending..." : "Send agreement"}</Button>
       {sent.length > 0 && <ul className="text-xs text-muted-foreground">{sent.map((x, i) => <li key={i}>Sent to {x.to} · {new Date(x.at).toLocaleString()}</li>)}</ul>}
     </div>
   );

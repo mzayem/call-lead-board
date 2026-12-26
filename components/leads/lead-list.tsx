@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, BarChart3, Columns3, Download, ListPlus, Mail, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, Columns3, Download, ListPlus, Loader2, Mail, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { Lead } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/app/toast";
+import { EMAIL_FULL, useEmailFull } from "@/lib/mail-queue";
 import { api, patchLead, toQuery } from "@/lib/client";
 import { notifyChanged, onChanged, useSettings, useStore } from "@/lib/store";
 import { Cell, COLS, colLabel, scopeCols, defaultVisible, type CellCtx } from "./columns";
@@ -44,6 +45,7 @@ export function LeadList({ scope, initialFilters }: { scope: Scope; initialFilte
   const [owners, setOwners] = useState<string[]>([]);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const reqId = useRef(0);
+  const emailFull = useEmailFull();
 
   const setFilters = useCallback((p: F) => { setF(x => ({ ...x, ...p })); setPage(1); setSel(new Map()); setAllMatching(false); }, []);
   const baseQuery = useMemo(() => toQuery({ view: scope, ...(scope === "accounts" && !f.sort ? { sort: "score", dir: "desc" } : {}), ...f }), [scope, f]);
@@ -102,8 +104,9 @@ export function LeadList({ scope, initialFilters }: { scope: Scope; initialFilte
 
   async function del() {
     if (!(await confirmAsk(`Delete ${count} lead(s)? This cannot be undone.`))) return;
-    try { await api("/api/leads/bulk", { method: "DELETE", json: target.query !== undefined ? { query: target.query } : { ids: target.ids } }); notifyChanged(); toast.success("Deleted"); setSel(new Map()); setAllMatching(false); }
-    catch (e) { toast.error((e as Error).message); }
+    const t = toast.loading(`Deleting ${count} lead(s)…`);
+    try { await api("/api/leads/bulk", { method: "DELETE", json: target.query !== undefined ? { query: target.query } : { ids: target.ids } }); notifyChanged(); t.success(`Deleted ${count} lead(s)`); setSel(new Map()); setAllMatching(false); }
+    catch (e) { t.error((e as Error).message); }
   }
   function saveFilter() { setFName(""); setNaming(true); }
   function commitSave() {
@@ -120,13 +123,13 @@ export function LeadList({ scope, initialFilters }: { scope: Scope; initialFilte
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" disabled={!count} onClick={() => setModal("email")}><Mail />Email selected</Button>
+        <Button size="sm" variant="outline" disabled={!count || emailFull} onClick={() => setModal("email")}><Mail />{emailFull ? EMAIL_FULL : "Email selected"}</Button>
         <Button size="sm" variant="outline" disabled={!count} onClick={() => setModal("seq")}><ListPlus />Add to sequence</Button>
         <Button size="sm" variant="outline" disabled={!count} onClick={() => setModal("edit")}><Pencil />Bulk edit</Button>
         <Button size="sm" variant="destructive" disabled={!count} onClick={del}><Trash2 />Delete selected</Button>
         <span className="mx-1 h-5 w-px bg-border" />
         <Button size="sm" variant="outline" onClick={() => setModal("chart")}><BarChart3 />Chart</Button>
-        <Button size="sm" variant="outline" nativeButton={false} render={<a href={`/api/leads/export?${baseQuery}`} />}><Download />CSV</Button>
+        <Button size="sm" variant="outline" nativeButton={false} render={<a href={`/api/leads/export?${baseQuery}`} />} onClick={() => { toast.info("Preparing CSV download…"); return new Promise(r => setTimeout(r, 3000)); }}><Download />CSV</Button>
         <Button size="sm" variant="outline" onClick={() => setModal("cols")}><Columns3 />Columns</Button>
         <Button size="sm" variant={panel ? "default" : "outline"} onClick={() => setPanel(p => !p)}><SlidersHorizontal />Filters</Button>
         <Button size="sm" className="ml-auto" onClick={() => setModal("add")}><Plus />Add carrier</Button>
@@ -143,7 +146,7 @@ export function LeadList({ scope, initialFilters }: { scope: Scope; initialFilte
       <div className="flex items-start gap-3">
         {panel && <SidePanel key={baseQuery} scope={colScope} f={f} set={p => setFilters(p)} tags={tags} owners={owners} onClose={() => setPanel(false)} onReset={resetAll} />}
         <div className="min-w-0 flex-1">
-          <div className="overflow-auto rounded-xl border border-border">
+          <div aria-busy={loading} className={`overflow-auto rounded-xl border border-border transition-opacity ${loading && rows.length ? "opacity-60" : ""}`}>
             <Table className="table-fixed border-collapse text-sm" style={{ width: 40 + visible.reduce((a, id) => a + wOf(id), 0) }}>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
@@ -171,12 +174,12 @@ export function LeadList({ scope, initialFilters }: { scope: Scope; initialFilte
             {loading && rows.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>}
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-muted-foreground">{total} total</span>
+            <span className="flex items-center gap-1.5 text-muted-foreground">{total} total{loading && <Loader2 className="size-3.5 animate-spin" aria-label="Loading" />}</span>
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1 text-xs">Per page <Sel label="Per page" value={String(per)} onChange={v => { setPer(Number(v)); setPage(1); }} options={[25, 50, 100, 150].map(n => ({ value: String(n), label: String(n) }))} /></label>
-              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Prev</Button>
+              <Button size="sm" variant="outline" disabled={loading || page <= 1} onClick={() => setPage(p => p - 1)}>Prev</Button>
               <span>{page} / {pages}</span>
-              <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Next</Button>
+              <Button size="sm" variant="outline" disabled={loading || page >= pages} onClick={() => setPage(p => p + 1)}>Next</Button>
             </div>
           </div>
         </div>

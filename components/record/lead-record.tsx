@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { AlertTriangle, Bell, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Phone, SkipForward, Sparkles } from "lucide-react";
+import { AlertTriangle, Bell, ChevronLeft, ChevronRight, Mail, PanelRightClose, PanelRightOpen, Phone, SkipForward, Sparkles } from "lucide-react";
 import type { Lead } from "@/lib/types";
+import { EMAIL_FULL, queueMail, useEmailFull, useQueuedMail } from "@/lib/mail-queue";
 import { api, placeCall, enrol, getLead, workedToday, loggedToday, logActivity, logCall, patchLead, sendLeadEmail, skipStep, toQuery } from "@/lib/client";
-import { currentAction, endOfDay, renderTemplate } from "@/lib/sequence";
+import { currentAction, endOfDay, flatten, renderTemplate } from "@/lib/sequence";
 import { getStore, onChanged, setStore, useSettings, useStore } from "@/lib/store";
 import { DISPOSITIONS, EQUIP_LABEL, STATE_TZ, TZ_IANA } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { SelectField } from "@/components/app/select-field";
 import { StagePill, confirmDialog } from "@/components/app/lead-bits";
 import { toast } from "@/components/app/toast";
 import { Rail } from "./rail";
+import { Modal } from "@/components/sequence/ui";
 import { withSignature } from "@/lib/signature";
 import { SigPreview } from "@/components/settings/rich-signature";
 import { CopyBtn, PriorityBadge, callWindow } from "@/components/leads/lead-intel";
@@ -45,7 +47,10 @@ export default function LeadRecord({ id }: { id: string }) {
   const [ids, setIds] = useState<string[]>([]);
   const [railOpen, setRailOpen] = useState(true); const [railW, setRailW] = useState(360);
   const leadRef = useRef<Lead | null>(null); leadRef.current = lead;
+  const [enriching, setEnriching] = useState(false); const enrichRef = useRef(false);
+  const [enrolling, setEnrolling] = useState(false);
   const lt = useLocalTime(lead);
+  const emailFull = useEmailFull();
 
   const reload = useCallback(() => { getLead(id).then(l => { setLead(l); setErr(""); }).catch(e => setErr(e.message)); }, [id]);
   useEffect(() => { setLead(null); reload(); return onChanged(reload); }, [reload]);
@@ -96,6 +101,10 @@ export default function LeadRecord({ id }: { id: string }) {
   async function enrich() {
     const cur = leadRef.current; if (!cur) return;
     if (!cur.dotNumber) return toast.error("Add a DOT number first");
+    if (enrichRef.current) return;
+    enrichRef.current = true; setEnriching(true);
+    const t = toast.loading(`Enriching ${cur.company}…`);
+    t.update("Checking FMCSA and Motus…", 1, 3);
     try {
       const dot = encodeURIComponent(cur.dotNumber);
       const [fm, mo] = await Promise.allSettled([api<any>(`/api/fmcsa?dot=${dot}`), api<any>(`/api/motus/${dot}`)]);
@@ -121,17 +130,20 @@ export default function LeadRecord({ id }: { id: string }) {
         if (JSON.stringify(cv ?? null).toLowerCase() === JSON.stringify(nv).toLowerCase()) continue;
         set[k] = nv; changes.push({ field: k, from: cv, to: nv });
       }
-      if (!changes.length) return toast.success("Already matches FMCSA/Motus");
+      if (!changes.length) return t.success("Already matches FMCSA/Motus");
+      t.update(`Saving ${changes.length} field(s)…`, 2, 3);
       await patchLead(cur.id, { set });
       setStore("history", h => [...h, { leadId: cur.id, at: new Date().toISOString(), by: s.userName, changes }]);
       await logActivity({ leadId: cur.id, type: "enrich", note: `Updated from FMCSA/Motus: ${changes.filter(c => typeof c.to !== "object" && String(c.to).length < 40).map(c => `${c.field} ${c.from ?? "-"} → ${c.to}`).join(", ") || changes.map(c => c.field).join(", ")}` });
-      toast.success(`Updated ${changes.length} field(s): ${changes.map(c => c.field).join(", ")}`);
-    } catch (e: any) { toast.error(e.message); }
+      t.success(`Updated ${changes.length} field(s): ${changes.map(c => c.field).join(", ")}`);
+    } catch (e: any) { t.error(e.message); }
+    finally { enrichRef.current = false; setEnriching(false); }
   }
   async function del() {
     const cur = leadRef.current; if (!cur) return;
     if (!(await confirmDialog(`Delete ${cur.company}? This cannot be undone.`))) return;
-    try { await api(`/api/leads/${cur.id}`, { method: "DELETE" }); toast.success("Lead deleted"); router.push("/prospecting"); } catch (e: any) { toast.error(e.message); }
+    const t = toast.loading(`Deleting ${cur.company}…`);
+    try { await api(`/api/leads/${cur.id}`, { method: "DELETE" }); t.success("Lead deleted"); router.push("/prospecting"); } catch (e: any) { t.error(e.message); }
   }
   async function skip() {
     if (!lead) return;
@@ -144,17 +156,20 @@ export default function LeadRecord({ id }: { id: string }) {
   }
   async function seqChange(v: string) {
     if (!lead) return;
+    setEnrolling(true);
+    const t = toast.loading(v ? "Adding to sequence…" : "Removing from sequence…");
     try {
       if (v === "") await patchLead(lead.id, { set: { sequenceId: null, sequenceName: null, sequenceStart: null, stepIndex: 0, stepLabel: null, nextDueAt: null } });
       else { const q = sequences.find(x => x.id === v); if (q) await enrol([lead.id], q); }
-    } catch (e: any) { toast.error(e.message); }
+      t.success(v ? "Added to sequence" : "Removed from sequence");
+    } catch (e: any) { t.error(e.message); } finally { setEnrolling(false); }
   }
 
   if (err) return <div className="p-6 text-sm text-destructive">{err} <Link href="/prospecting" className="underline">Back to accounts</Link></div>;
   if (!lead) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>;
   const seq = sequences.find(x => x.id === lead.sequenceId);
   const action = currentAction(seq, lead);
-  const ctx: Ctx = { lead, setField, setFollowUp, enrich, del };
+  const ctx: Ctx = { lead, setField, setFollowUp, enrich, enriching, del };
 
   function startDrag(e: React.PointerEvent) {
     const sx = e.clientX, sw = railW; const mv = (m: PointerEvent) => setRailW(Math.max(260, Math.min(640, sw + sx - m.clientX)));
@@ -179,13 +194,13 @@ export default function LeadRecord({ id }: { id: string }) {
           <Button size="sm" variant="outline" onClick={skip} disabled={!seq}><SkipForward />Skip</Button>
           <Button size="sm" variant="outline" onClick={() => setPanel(panel === "call" ? "" : "call")}>Log</Button>
           <Button size="sm" onClick={dial}><Phone />Dial</Button>
-          <Button size="sm" variant="outline" onClick={() => setPanel(panel === "email" ? "" : "email")}>Email</Button>
-          <Button size="sm" variant="outline" onClick={enrich}><Sparkles />Enrich</Button>
-          <SelectField label="Sequence" className="ml-auto" value={lead.sequenceId ?? ""} onChange={seqChange} options={[{ value: "", label: "No sequence" }, ...sequences.map(q => ({ value: q.id, label: q.name }))]} />
+          <Button size="sm" variant="outline" disabled={emailFull} onClick={() => setPanel(panel === "email" ? "" : "email")}>{emailFull ? EMAIL_FULL : "Email"}</Button>
+          <Button size="sm" variant="outline" onClick={enrich} loading={enriching}><Sparkles />Enrich</Button>
+          <SelectField label="Sequence" className="ml-auto" disabled={enrolling} value={lead.sequenceId ?? ""} onChange={seqChange} options={[{ value: "", label: "No sequence" }, ...sequences.map(q => ({ value: q.id, label: q.name }))]} />
           {lead.equipment[0] && <Badge variant="secondary">{EQUIP_LABEL[lead.equipment[0]] ?? lead.equipment[0]}</Badge>}
           {lead.stepLabel && <span className="text-xs text-muted-foreground">{lead.stepLabel}</span>}
         </div>
-        {panel === "call" && <CallPanel key={lead.id + "c"} lead={lead} talk={action?.kind === "call" && seq?.showTalkTrack !== false ? action.talkTrack : undefined} queue={queue} advance={advance} onFollowUp={() => document.getElementById("record-tabs")?.scrollIntoView()} onSetFollowUp={setFollowUp} onDone={() => setPanel("")} />}
+        {panel === "call" && <CallPanel key={lead.id + "c"} lead={lead} talk={action?.kind === "call" && seq?.showTalkTrack !== false ? action.talkTrack : undefined} queue={queue} advance={advance} onFollowUp={() => document.getElementById("record-tabs")?.scrollIntoView()} onSetFollowUp={setFollowUp} onDone={() => setPanel("")} email={{ templates, defaultTpl: seq ? flatten(seq)[lead.stepIndex + 1]?.templateId ?? undefined : undefined, userName: s.userName, company: s.company, signature: s.signature }} />}
         {panel === "email" && <EmailPanel key={lead.id + "e"} lead={lead} templates={templates} defaultTpl={action?.kind === "email" ? action.templateId ?? undefined : undefined} userName={s.userName} company={s.company} signature={s.signature} queue={queue} advance={advance} onDone={() => setPanel("")} />}
         <div id="record-tabs" className="rounded-md border border-border bg-card p-3"><Tabs c={ctx} /></div>
       </div>
@@ -215,18 +230,27 @@ function LeadIntel({ lead }: { lead: Lead }) {
   );
 }
 
-function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone }: { lead: Lead; talk?: string; queue: boolean; advance: () => Promise<void>; onFollowUp: () => void; onSetFollowUp: (d: any) => Promise<void>; onDone: () => void }) {
+type EmailSettings = { templates: { id: string; name: string; subject: string; body: string; isDefault?: boolean }[]; defaultTpl?: string; userName: string; company: string; signature: string };
+
+function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone, email }: { email: EmailSettings; lead: Lead; talk?: string; queue: boolean; advance: () => Promise<void>; onFollowUp: () => void; onSetFollowUp: (d: any) => Promise<void>; onDone: () => void }) {
   const [disp, setDisp] = useState(""); const [note, setNote] = useState(""); const [showTalk, setShowTalk] = useState(true); const [busy, setBusy] = useState(false);
   const [fu, setFu] = useState<null | { date: string; time: string; priority: string }>(null);
+  const [mailing, setMailing] = useState(false);
+  const emailFull = useEmailFull();
+  async function saveCall() {
+    setBusy(true);
+    try { await logCall(lead, { disposition: disp, note }); toast.success("Call logged"); return true; }
+    catch (e) { toast.error((e as Error).message); return false; }
+    finally { setBusy(false); }
+  }
+  // A callback asks for its follow-up date before moving on.
+  async function moveOn(next: boolean) {
+    if (disp === "callback" && !fu) return setFu({ date: new Date(Date.now() + 864e5).toISOString().slice(0, 10), time: "09:00", priority: "med" });
+    if (next) await advance(); else onDone();
+  }
   async function save(next: boolean) {
     if (!disp) return toast.error("Pick a disposition");
-    setBusy(true);
-    try {
-      await logCall(lead, { disposition: disp, note });
-      toast.success("Call logged");
-      if (disp === "callback" && !fu) { setFu({ date: new Date(Date.now() + 864e5).toISOString().slice(0, 10), time: "09:00", priority: "med" }); setBusy(false); return; }
-      if (next) await advance(); else onDone();
-    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+    if (await saveCall()) await moveOn(next);
   }
   async function saveFu(next: boolean) {
     if (fu) await onSetFollowUp({ ...fu, remind: false });
@@ -246,34 +270,43 @@ function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone }: { lead
           <div className="flex gap-2"><Button size="sm" onClick={() => saveFu(true)}>{queue ? "Set & next" : "Set follow-up"}</Button><Button size="sm" variant="ghost" onClick={() => { setFu(null); onDone(); }}>Skip</Button></div></div>
       ) : (
         <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => save(false)}>Save call</Button>{queue && <Button size="sm" variant="secondary" disabled={busy} onClick={() => save(true)}>Save &amp; next</Button>}
+          {queue && <Button size="sm" variant="secondary" disabled={busy || emailFull} onClick={() => disp ? setMailing(true) : toast.error("Pick a disposition")}><Mail />{emailFull ? EMAIL_FULL : "Email, save & next"}</Button>}
           {queue && <Button size="sm" variant="ghost" onClick={advance}>Skip</Button>}</div>
+      )}
+      {mailing && (
+        <Modal open onClose={() => setMailing(false)} title={`Email ${lead.ownerName || lead.company}`} wide>
+          <EmailPanel lead={lead} {...email} queue={false} advance={advance} onDone={() => setMailing(false)}
+            withCall={{ save: saveCall, then: async () => { setMailing(false); await moveOn(true); } }} />
+        </Modal>
       )}
     </div>
   );
 }
 
-function EmailPanel({ lead, templates, defaultTpl, userName, company, signature, queue, advance, onDone }: { lead: Lead; templates: { id: string; name: string; subject: string; body: string; isDefault?: boolean }[]; defaultTpl?: string; userName: string; company: string; signature: string; queue: boolean; advance: () => Promise<void>; onDone: () => void }) {
+function EmailPanel({ lead, templates, defaultTpl, userName, company, signature, queue, advance, onDone, withCall }: { withCall?: { save: () => Promise<boolean>; then: () => Promise<void> }; lead: Lead; templates: { id: string; name: string; subject: string; body: string; isDefault?: boolean }[]; defaultTpl?: string; userName: string; company: string; signature: string; queue: boolean; advance: () => Promise<void>; onDone: () => void }) {
   const render = (id: string) => { const t = templates.find(x => x.id === id); return t ? { subject: renderTemplate(t.subject, lead, userName, company), body: renderTemplate(t.body, lead, userName, company) } : { subject: "", body: "" }; };
   const init = defaultTpl ?? templates.find(t => t.isDefault)?.id ?? templates[0]?.id ?? "";
-  const [tpl, setTpl] = useState(init); const [to, setTo] = useState(lead.email ?? ""); const [f, setF] = useState(() => render(init)); const [busy, setBusy] = useState(false);
+  const [tpl, setTpl] = useState(init); const [to, setTo] = useState(lead.email ?? ""); const [f, setF] = useState(() => render(init));
+  const sending = useQueuedMail().has(`lead:${lead.id}`);
+  const emailFull = useEmailFull();
   const pick = (id: string) => { setTpl(id); setF(render(id)); };
   async function send(next: boolean) {
     if (!to.trim()) return toast.error("Recipient required");
-    setBusy(true);
-    try {
-      await sendLeadEmail(lead, { to: to.trim(), subject: f.subject, ...withSignature(f.body, { signature, signatureHtml: getStore("settings").signatureHtml }) });
-      toast.success("Email sent");
-      if (next && queue) await advance(); else onDone();
-    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+    const mail = { to: to.trim(), subject: f.subject, ...withSignature(f.body, { signature, signatureHtml: getStore("settings").signatureHtml }) };
+    // log the call first, so the email lands on the step after it
+    if (withCall && (sending || !(await withCall.save()))) return;
+    if (!queueMail({ key: `lead:${lead.id}`, label: `email to ${lead.company}`, send: async () => sendLeadEmail(await getLead(lead.id), mail) })) return;
+    if (withCall) await withCall.then();
+    else if (next && queue) await advance(); else onDone();
   }
   return (
-    <div className="space-y-2 rounded-md border border-border bg-card p-3">
+    <div className={withCall ? "space-y-2" : "space-y-2 rounded-md border border-border bg-card p-3"}>
       <SelectField label="Template" className="w-full" value={tpl} onChange={pick} options={templates.map(t => ({ value: t.id, label: t.name }))} />
       <Input aria-label="To" value={to} onChange={e => setTo(e.target.value)} placeholder="To" />
       <Input aria-label="Subject" value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="Subject" />
       <Textarea aria-label="Body" className="min-h-40" value={f.body} onChange={e => setF({ ...f, body: e.target.value })} />
       {signature.trim() && <SigPreview text={signature} html={getStore("settings").signatureHtml} />}
-      <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => send(false)}>{busy ? "Sending..." : "Send"}</Button>{queue && <Button size="sm" variant="secondary" disabled={busy} onClick={() => send(true)}>Send &amp; next</Button>}{queue && <Button size="sm" variant="ghost" onClick={advance}>Skip</Button>}</div>
+      <div className="flex gap-2"><Button size="sm" loading={sending} disabled={emailFull} onClick={() => send(false)}>{emailFull ? EMAIL_FULL : sending ? "Sending..." : withCall ? "Send, save & next" : "Send"}</Button>{withCall && <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>}{queue && <Button size="sm" variant="secondary" disabled={sending || emailFull} onClick={() => send(true)}>{emailFull ? EMAIL_FULL : "Send & next"}</Button>}{queue && <Button size="sm" variant="ghost" onClick={advance}>Skip</Button>}</div>
     </div>
   );
 }
