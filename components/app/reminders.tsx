@@ -8,7 +8,9 @@ import { toast } from "./toast";
 export function Reminders() {
   const [settings] = useSettings();
   const mins = useRef(settings.remindMinutes);
-  mins.current = settings.remindMinutes;
+  useEffect(() => {
+    mins.current = settings.remindMinutes;
+  }, [settings.remindMinutes]);
   const seen = useRef(new Set<string>());
   useEffect(() => {
     let alive = true;

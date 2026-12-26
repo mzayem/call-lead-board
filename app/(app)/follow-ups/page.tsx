@@ -14,23 +14,25 @@ import { toast } from "@/components/app/toast";
 
 const fmt = (s: string) => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 
+async function fetchFollowUps() {
+  const out: Lead[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const r = await api<{ rows: Lead[]; total: number }>(`/api/leads?${toQuery({ followUp: "has", sort: "followUpAt", dir: "asc", per: 100, page })}`);
+    out.push(...r.rows); if (!r.rows.length || out.length >= r.total) break;
+  }
+  return out;
+}
+
 export default function FollowUpsPage() {
   const [done, setDone] = useStore("followUpsDone");
   const [rows, setRows] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"open" | "done">("open");
 
-  const load = useCallback(async () => {
-    try {
-      const out: Lead[] = [];
-      for (let page = 1; page <= 20; page++) {
-        const r = await api<{ rows: Lead[]; total: number }>(`/api/leads?${toQuery({ followUp: "has", sort: "followUpAt", dir: "asc", per: 100, page })}`);
-        out.push(...r.rows); if (!r.rows.length || out.length >= r.total) break;
-      }
-      setRows(out);
-    } catch (e) { toast.error((e as Error).message); }
-    setLoading(false);
-  }, []);
+  const load = useCallback(() => fetchFollowUps()
+    .then(setRows)
+    .catch((e: Error) => { toast.error(e.message); })
+    .finally(() => setLoading(false)), []);
   useEffect(() => { load(); return onChanged(load); }, [load]);
 
   const finish = async (l: Lead) => {

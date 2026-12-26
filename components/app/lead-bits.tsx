@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
+import { useNow } from "@/hooks/use-now";
 import { STAGE_LABEL, TZ_IANA } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -18,8 +19,7 @@ export function localTime(tz: string | null | undefined, now = new Date()) {
 }
 
 export function LiveClock({ tz, className, showCode = true }: { tz?: string | null; className?: string; showCode?: boolean }) {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => { setNow(new Date()); const i = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(i); }, []);
+  const now = useNow(30000);
   if (!tz || !now) return <span className={cn("text-muted-foreground", className)}>{tz ?? ""}</span>;
   const t = localTime(tz, now);
   if (!t) return <span className={cn("text-muted-foreground", className)}>{tz}</span>;

@@ -144,8 +144,14 @@ const DIMS = ["State", "Equipment", "Authority age", "Stage"] as const;
 const PAL = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--primary)", "var(--muted-foreground)"];
 const ageLabel = (l: Lead) => { const m = ageMonths(l.authorityDate); return m == null ? "Unknown" : m < 6 ? "<6 mo" : m < 12 ? "6–12 mo" : m < 24 ? "1–2 yr" : m < 48 ? "2–4 yr" : "4+ yr"; };
 export function ChartModal({ open, onClose, query }: BaseProps & { query: string }) {
-  const [rows, setRows] = useState<Lead[]>([]); const [n, setN] = useState(0); const [dim, setDim] = useState<(typeof DIMS)[number]>("State"); const [loading, setLoading] = useState(false);
-  useEffect(() => { if (!open) return; setLoading(true); fetchAll(query, 5000, setN).then(setRows).catch(e => toast.error(e.message)).finally(() => setLoading(false)); }, [open, query]);
+  const [rows, setRows] = useState<Lead[]>([]); const [n, setN] = useState(0); const [dim, setDim] = useState<(typeof DIMS)[number]>("State"); const [doneQuery, setDoneQuery] = useState<string | null>(null);
+  const loading = open && doneQuery !== query;
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    fetchAll(query, 5000, setN).then(r => { if (alive) setRows(r); }).catch(e => toast.error(e.message)).finally(() => { if (alive) setDoneQuery(query); });
+    return () => { alive = false; };
+  }, [open, query]);
   const counts = new Map<string, number>();
   for (const l of rows) {
     const keys = dim === "State" ? [l.state ? `${l.state}` : "Unknown"] : dim === "Equipment" ? (l.equipment.length ? l.equipment.map(e => EQUIP_LABEL[e] ?? e) : ["Unknown"]) : dim === "Stage" ? [STAGE_LABEL[l.stage] ?? l.stage] : [ageLabel(l)];
@@ -166,8 +172,9 @@ export function ChartModal({ open, onClose, query }: BaseProps & { query: string
   );
 }
 
-function pickFmcsa(r: any) {
-  const c = r?.carrier ?? r?.results?.[0] ?? r?.rows?.[0] ?? (Array.isArray(r) ? r[0] : r);
+function pickFmcsa(r: unknown) {
+  const o = r as { carrier?: unknown; results?: unknown[]; rows?: unknown[] } | null | undefined;
+  const c = (o?.carrier ?? o?.results?.[0] ?? o?.rows?.[0] ?? (Array.isArray(r) ? r[0] : r)) as Record<string, unknown> | null | undefined;
   if (!c || typeof c !== "object") return null;
   const s = (...k: string[]) => { for (const x of k) if (c[x] != null && c[x] !== "") return String(c[x]); return ""; };
   const company = s("company", "legalName", "legal_name", "name", "dbaName");

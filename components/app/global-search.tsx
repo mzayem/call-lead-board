@@ -16,8 +16,9 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const dq = useDebounced(q.trim(), 250);
   const box = useRef<HTMLDivElement>(null);
+  if (!dq && rows.length) setRows([]);
   useEffect(() => {
-    if (!dq) { setRows([]); return; }
+    if (!dq) return;
     let alive = true;
     api<{ rows: Lead[] }>(`/api/leads?q=${encodeURIComponent(dq)}&per=8`).then(r => { if (alive) setRows(r.rows); }).catch(() => {});
     return () => { alive = false; };

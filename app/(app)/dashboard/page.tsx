@@ -10,7 +10,6 @@ import type { Activity, Lead } from "@/lib/types";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,6 +22,18 @@ type Stats = { byStage: Record<string, number>; sequences: { id: string; name: s
 const CARDS = [["kpis", "KPI tiles"], ["sequence", "Active sequence"], ["email", "Email account"], ["followups", "Follow-ups"], ["book", "Book of business"], ["table", "Detailed view"]] as const;
 const isOpp = (a: Activity) => a.type === "stage" && /->\s*opportunity\s*$/i.test((a.note || a.subject || "").trim());
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 + "%" : "0%");
+
+async function fetchActivity(range: RangeKey, cf: string, ct: string) {
+  const b = rangeBounds(range, cf, ct);
+  const all: Activity[] = [];
+  for (let page = 1; page <= 40; page++) {
+    const q = toQuery({ from: b.from?.toISOString(), to: b.to?.toISOString(), limit: 500, page });
+    const r = await api<{ rows: Activity[]; total: number }>(`/api/activity?${q}`);
+    all.push(...r.rows);
+    if (!r.rows.length || all.length >= r.total || all.length >= 20000) break;
+  }
+  return all;
+}
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -40,25 +51,20 @@ export default function DashboardPage() {
   const hidden = settings.hiddenCards || [];
   const show = (k: string) => !hidden.includes(k);
 
-  const load = useCallback(async () => {
-    const b = rangeBounds(range, cf, ct);
-    const all: Activity[] = [];
-    try {
-      for (let page = 1; page <= 40; page++) {
-        const q = toQuery({ from: b.from?.toISOString(), to: b.to?.toISOString(), limit: 500, page });
-        const r = await api<{ rows: Activity[]; total: number }>(`/api/activity?${q}`);
-        all.push(...r.rows);
-        if (!r.rows.length || all.length >= r.total || all.length >= 20000) break;
-      }
-      setRows(all);
-    } catch (e) { toast.error((e as Error).message); }
-    setLoading(false);
-  }, [range, cf, ct]);
+  // Show the spinner and go back to the first page when the range changes.
+  const rangeId = `${range}|${cf}|${ct}`;
+  const [shownRange, setShownRange] = useState(rangeId);
+  if (shownRange !== rangeId) { setShownRange(rangeId); setLoading(true); setPg(0); }
+
+  const load = useCallback(() => fetchActivity(range, cf, ct)
+    .then(setRows)
+    .catch((e: Error) => { toast.error(e.message); })
+    .finally(() => setLoading(false)), [range, cf, ct]);
   const loadSide = useCallback(async () => {
     api<Stats>(`/api/leads/stats?since=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`).then(setStats).catch(() => {});
     api<{ rows: Lead[] }>(`/api/leads?${toQuery({ followUp: "has", sort: "followUpAt", dir: "asc", per: 5 })}`).then(r => setFups(r.rows)).catch(() => {});
   }, []);
-  useEffect(() => { setLoading(true); setPg(0); load(); }, [load]);
+  useEffect(() => { load(); }, [load]);
   useEffect(() => { loadSide(); return onChanged(() => { load(); loadSide(); }); }, [load, loadSide]);
 
   const k = useMemo(() => {
