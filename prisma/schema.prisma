@@ -97,6 +97,14 @@ model Activity {
   @@index([type])
 }
 
+// Per-user settings (profile, days off, mail). userId is the Neon Auth user id.
+model UserSettings {
+  userId    String   @id
+  data      Json
+  smtpPass  String? // AES-256-GCM, see lib/user-settings.ts
+  updatedAt DateTime @updatedAt
+}
+
 // Daily fetch caps and counters, shared by all users. Keys: "limit:<kind>" and "used:<kind>:<YYYY-MM-DD>".
 model Quota {
   key   String @id @db.VarChar(40)

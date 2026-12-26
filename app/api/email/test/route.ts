@@ -1,12 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handle } from "@/lib/api";
-import { parseSmtp, transport, sendMail, imapCheck, isEmail } from "@/lib/mail";
+import { transport, sendMail, imapCheck, isEmail } from "@/lib/mail";
+import { sessionUser, userSmtp } from "@/lib/user-settings";
 
 export const dynamic = "force-dynamic";
 
 export const POST = handle(async (req: NextRequest) => {
-  const body = await req.json().catch(() => ({})) as { to?: string; smtp?: unknown };
-  const smtp = parseSmtp(body.smtp);
+  const body = await req.json().catch(() => ({})) as { to?: string };
+  const user = await sessionUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Please sign in" }, { status: 401 });
+  const smtp = await userSmtp(user.id);
   if (!smtp) return NextResponse.json({ ok: false, error: "SMTP settings are incomplete, or the port is not 25, 465, 587 or 2525" }, { status: 400 });
   try { await transport(smtp).verify(); }
   catch (e) { return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : "Connection failed" }, { status: 502 }); }

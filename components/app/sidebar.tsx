@@ -10,11 +10,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { SCOPES } from "@/lib/constants";
-import { useSettings } from "@/lib/store";
+import { useSettings, flushAccount } from "@/lib/store";
+import { confirmDialog } from "@/components/app/lead-bits";
 import { useApiData } from "@/hooks/use-api-data";
-import { api } from "@/lib/client";
 import type { Lead } from "@/lib/types";
 import { emailsSentToday } from "@/lib/client";
+import { useNow } from "@/hooks/use-now";
 
 type Stats = { byStage?: Record<string, number>; followUps?: { open: number; overdue: number }; due?: number };
 
@@ -114,7 +115,8 @@ function UsagePopover({ collapsed }: { collapsed: boolean }) {
 
 function NotificationsPopover({ collapsed }: { collapsed: boolean }) {
   const { data } = useApiData<{ rows: Lead[] }>("/api/leads?followUp=has&per=50&sort=followUpAt&dir=asc");
-  const lim = Date.now() + 2 * 3600000;
+  const now = useNow(30000)?.getTime() ?? 0;
+  const lim = now + 2 * 3600000;
   const rows = (data?.rows ?? []).filter(l => l.followUpAt && new Date(l.followUpAt).getTime() <= lim);
   return (
     <Popover>
@@ -127,7 +129,7 @@ function NotificationsPopover({ collapsed }: { collapsed: boolean }) {
         {rows.length === 0 && <p className="text-muted-foreground">Nothing due. You are caught up.</p>}
         <ul className="max-h-72 space-y-1 overflow-auto">
           {rows.map(l => {
-            const late = new Date(l.followUpAt!).getTime() < Date.now();
+            const late = new Date(l.followUpAt!).getTime() < now;
             return (
               <li key={l.id}><Link href={`/prospecting/${l.id}`} className="block rounded-md p-2 hover:bg-muted">
                 <div className="truncate font-medium">{l.company}</div>
@@ -156,7 +158,7 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
   const [s, setS] = useSettings();
   const router = useRouter();
   const toCream = s.theme !== "cream";
-  async function logout() { const t = toast.loading("Signing out…"); try { await authClient.signOut(); } catch { /* ignore */ } t.dismiss(); router.push("/auth/sign-in"); router.refresh(); }
+  async function logout() { if (!(await flushAccount()) && !(await confirmDialog("Some settings could not be saved. Sign out and lose those changes?"))) return; const t = toast.loading("Signing out…"); try { await authClient.signOut(); } catch { /* ignore */ } t.dismiss(); router.push("/auth/sign-in"); router.refresh(); }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className={rowBtn} title="Account"><UserCircle className="size-4.5 shrink-0" />{!collapsed && <span className="truncate">{s.userName || "Account"}</span>}</DropdownMenuTrigger>

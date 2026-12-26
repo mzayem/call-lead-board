@@ -3,8 +3,8 @@
 Outreach CRM for truck dispatchers: find carriers from FMCSA census data, run call/email sequences, track follow-ups, send load offers and agreements via public links. Next.js 16, Prisma 6 + Neon, Tailwind v4.
 
 ## Storage split
-- **Database (Neon)**: only two tables, `Lead` and `Activity` (shared across reps).
-- **Browser localStorage** (keys prefixed `dd:`): settings, sequences, templates, chatter, history, saved filters, columns, load offers, agreement, follow-ups done, lanes, recent imports, email log.
+- **Database (Neon)**: `Lead` and `Activity` (shared across reps), the fetch `Quota`, and `UserSettings` (each user's profile, days off and mail settings).
+- **Browser localStorage** (keys prefixed `dd:`): preferences, sequences, templates, chatter, history, saved filters, columns, load offers, agreement, follow-ups done, lanes, recent imports, email log.
 - To share sequences/templates with a teammate: Settings -> Data -> Export JSON (partial), then they use Settings -> Data -> Import JSON.
 
 ## Setup
@@ -30,7 +30,7 @@ Outreach CRM for truck dispatchers: find carriers from FMCSA census data, run ca
 Import the repo, set the env vars above, deploy. `vercel.json` registers a cron hitting `/api/cron/followups` every 10 minutes. Vercel sends `Authorization: Bearer <CRON_SECRET>` automatically when the `CRON_SECRET` env var is set; the route returns 401 without that header. Run `npx prisma migrate deploy` against Neon before the first deploy.
 
 ## Hostinger SMTP
-In Settings -> Mail enter host `smtp.hostinger.com`, port `465`, username = full mailbox address, password = mailbox password, then click Test connection. These are stored in the browser. Add SPF/DKIM/DMARC records and warm up gradually (10 -> 50 emails/day).
+In Settings -> Mail enter host `smtp.hostinger.com`, port `465`, username = full mailbox address, password = mailbox password, then click Test connection. These are saved to your account, with the password encrypted. Add SPF/DKIM/DMARC records and warm up gradually (10 -> 100 emails/day).
 
 ## Install as app (PWA)
 Open the site in Chrome/Edge and choose Install, or on iOS Safari use Share -> Add to Home Screen. The manifest is `public/manifest.webmanifest`.

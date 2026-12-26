@@ -21,7 +21,6 @@ export default function AuthPage({ params }: { params: Promise<{ path: string }>
         ? await authClient.signUp.email({ email, password, name: name || email.split("@")[0] })
         : await authClient.signIn.email({ email, password });
       if (r.error) { setErr(r.error.message || (signUp ? "Could not sign up" : "Invalid email or password")); return; }
-      if (name) { try { const s = JSON.parse(localStorage.getItem("dd:settings") || "{}"); if (!s.userName) localStorage.setItem("dd:settings", JSON.stringify({ ...s, userName: name })); } catch {} }
       router.replace("/dashboard"); router.refresh();
     } catch (x) { setErr(x instanceof Error ? x.message : "Something went wrong"); }
     finally { setBusy(false); }
