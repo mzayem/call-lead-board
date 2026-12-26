@@ -9,7 +9,7 @@ import { AccountMenu, NAV, NavLink, NotificationsPopover, UsagePopover, isActive
 
 const BAR = ["/dashboard", "/sequence", "/follow-ups", "/prospecting"];
 const items = NAV.flatMap((g) => g.items);
-const tab = "squash relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-btn text-xs outline-none";
+const tab = "squash relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-btn text-xs whitespace-nowrap outline-none";
 
 export function MobileNav() {
   const path = usePathname();
@@ -19,7 +19,7 @@ export function MobileNav() {
   const rest = items.filter((i) => !BAR.includes(i.href));
   const close = () => setMore(false);
   return (
-    <nav aria-label="Main" className="glass flex shrink-0 gap-1 rounded-inner p-1 md:hidden">
+    <nav aria-label="Main" className="glass mx-3 flex shrink-0 gap-0.5 rounded-card px-2 py-1 md:hidden">
       {main.map((i) => {
         const active = isActive(path, i.href);
         const due = (i.badge === "due" && counts.due) || (i.badge === "overdue" && counts.overdue) || 0;
