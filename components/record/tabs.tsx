@@ -1,4 +1,5 @@
 "use client";
+import { fmtDateTime } from "@/lib/format";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -391,7 +392,7 @@ function Profile({ c }: { c: Ctx }) {
         </Button>
         {lead.followUpAt && (
           <span className="ml-2 text-xs text-muted-foreground">
-            Currently {new Date(lead.followUpAt).toLocaleString()}
+            Currently {fmtDateTime(lead.followUpAt)}
           </span>
         )}
       </fieldset>
@@ -577,7 +578,7 @@ function Agreement({ c }: { c: Ctx }) {
         <ul className="text-xs text-muted-foreground">
           {sent.map((x, i) => (
             <li key={i}>
-              Sent to {x.to} · {new Date(x.at).toLocaleString()}
+              Sent to {x.to} · {fmtDateTime(x.at)}
             </li>
           ))}
         </ul>
@@ -814,7 +815,7 @@ function Chatter({ c }: { c: Ctx }) {
       {list.map((x, i) => (
         <div key={i} className="rounded-md border border-border bg-card p-2">
           <div className="text-xs text-muted-foreground">
-            {x.by} · {new Date(x.at).toLocaleString()}
+            {x.by} · {fmtDateTime(x.at)}
           </div>
           <div className="whitespace-pre-wrap">
             {x.text.split(/(@\w+)/g).map((p, j) =>
@@ -860,7 +861,7 @@ function History({ c }: { c: Ctx }) {
       {list.map((h, i) => (
         <div key={i} className="rounded-md border border-border bg-card p-2">
           <div className="text-xs text-muted-foreground">
-            {h.by} · {new Date(h.at).toLocaleString()}
+            {h.by} · {fmtDateTime(h.at)}
           </div>
           {h.changes.map((x, j) => (
             <div key={j}>

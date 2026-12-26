@@ -14,8 +14,7 @@ export function ageMonths(d?: string | null): number | null {
   const n = new Date();
   return Math.max(0, (n.getFullYear() - t.getFullYear()) * 12 + n.getMonth() - t.getMonth());
 }
-export const fmtDate = (d?: string | null) => d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" }) : "";
-export const fmtDateTime = (d?: string | null) => d ? new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "";
+export { fmtDate, fmtDateTime } from "@/lib/format";
 
 export function leadTz(l: Pick<Lead, "timezone" | "state">) {
   const k = l.timezone || (l.state ? STATE_TZ[l.state] : undefined);

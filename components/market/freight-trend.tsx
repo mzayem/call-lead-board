@@ -7,7 +7,7 @@ type Trend = { latest: P; prevMonth: P; yearAgo: P; points: P[] };
 
 const pct = (a: number, b: number) => ((a - b) / b) * 100;
 const month = (d: string) =>
-  new Date(d + "T00:00:00").toLocaleDateString("en-US", {
+  new Date(d + "T00:00:00").toLocaleDateString("en-GB", {
     month: "short",
     year: "numeric",
   });

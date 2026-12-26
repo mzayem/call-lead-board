@@ -1,4 +1,5 @@
 "use client";
+import { fmtDateTime } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import type { Activity, Lead } from "@/lib/types";
@@ -242,13 +243,7 @@ export function Rail({ lead }: { lead: Lead }) {
                   </span>
                 )}
                 <span className="ml-auto text-muted-foreground">
-                  {new Date(a.at).toLocaleString([], {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                    hour12: true,
-                  })}
+                  {fmtDateTime(a.at)}
                 </span>
               </Button>
               {isOpen && (

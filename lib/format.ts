@@ -22,3 +22,8 @@ export function displayName(s?: string | null): string {
   if (s !== s.toUpperCase() && s !== s.toLowerCase()) return s;
   return s.split(/(\s+|,)/).map((p) => (/[A-Za-z]/.test(p) ? word(p) : p)).join("");
 }
+
+// one date format everywhere: "26 Dec 2026", and "26 Dec, 3:45 pm" when the time matters
+type D = string | number | Date;
+export const fmtDate = (d?: D | null) => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+export const fmtDateTime = (d?: D | null) => d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }) : "";

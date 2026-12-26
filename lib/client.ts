@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 import { toast } from "@/components/app/toast";
 import type { Lead, Activity, Sequence } from "./types";
 import {
@@ -141,7 +142,7 @@ export async function logCall(
   const addTags = ["Contacted", "Called"];
   if (opts.disposition === "interested") addTags.push("Interested");
   if (opts.note?.trim())
-    set.note = `${lead.note ? lead.note + "\n" : ""}${now.toLocaleDateString()}: ${opts.note.trim()}`;
+    set.note = `${lead.note ? lead.note + "\n" : ""}${fmtDate(now)}: ${opts.note.trim()}`;
   if (lead.stage === "prospect") {
     if (
       opts.disposition === "not_interested" ||
@@ -211,7 +212,7 @@ export async function scheduleFollowUp(
   await logActivity({
     leadId: lead.id,
     type: "followup",
-    note: `Follow-up ${new Date(iso).toLocaleString()} (${d.priority})${d.remind ? " · email 15 min before" : ""}`,
+    note: `Follow-up ${fmtDateTime(iso)} (${d.priority})${d.remind ? " · email 15 min before" : ""}`,
   });
 }
 /** True if the call/email/text log shows you already worked this lead today. */

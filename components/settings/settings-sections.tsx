@@ -310,7 +310,7 @@ export function CalendarSection() {
                 className={`flex items-center gap-2 text-sm ${h.date < today ? "opacity-50" : ""}`}
               >
                 <span className="w-40 tabular-nums">
-                  {new Date(h.date + "T00:00:00").toLocaleDateString("en-US", {
+                  {new Date(h.date + "T00:00:00").toLocaleDateString("en-GB", {
                     weekday: "short",
                     month: "short",
                     day: "numeric",

@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -322,7 +323,7 @@ export function AgreementTab() {
               Sent:{" "}
               {ag.sent
                 .slice(0, 5)
-                .map((s) => `${s.to} (${new Date(s.at).toLocaleDateString()})`)
+                .map((s) => `${s.to} (${fmtDate(s.at)})`)
                 .join(", ")}
             </div>
           )}

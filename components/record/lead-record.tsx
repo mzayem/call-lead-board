@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate, fmtDateTime, displayName } from "@/lib/format";
 import {
   useCallback,
   useEffect,
@@ -489,10 +490,10 @@ export default function LeadRecord({ id }: { id: string }) {
           </Link>
           <div className="min-w-0">
             <h1 className="truncate text-lg font-semibold">
-              {lead.ownerName || lead.company}
+              {displayName(lead.ownerName || lead.company)}
             </h1>
             <div className="truncate text-xs text-muted-foreground">
-              {lead.ownerName ? lead.company : ""}
+              {lead.ownerName ? displayName(lead.company) : ""}
               {lead.state
                 ? ` · ${lead.city ? lead.city + ", " : ""}${lead.state}`
                 : ""}
@@ -501,11 +502,11 @@ export default function LeadRecord({ id }: { id: string }) {
           <StagePill stage={lead.stage} />
           {lead.followUpAt && (
             <span
-              title={`Follow-up ${new Date(lead.followUpAt).toLocaleString()}`}
+              title={`Follow-up ${fmtDateTime(lead.followUpAt)}`}
               className="inline-flex items-center gap-1 text-xs text-primary"
             >
               <Bell className="size-3" />
-              {new Date(lead.followUpAt).toLocaleDateString()}
+              {fmtDate(lead.followUpAt)}
             </span>
           )}
           {lt && (
@@ -692,10 +693,7 @@ function LeadIntel({ lead }: { lead: Lead }) {
     [
       "Authority since",
       lead.authorityDate
-        ? new Date(lead.authorityDate).toLocaleDateString(undefined, {
-            month: "short",
-            year: "numeric",
-          })
+        ? fmtDate(lead.authorityDate)
         : null,
     ],
     ["Address", lead.address],
