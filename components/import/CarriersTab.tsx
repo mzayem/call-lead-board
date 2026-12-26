@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -229,9 +230,9 @@ export default function CarriersTab() {
                   </div>
                   <div className="space-y-2">
                     <div className="text-xs text-muted-foreground">Authority age</div>
-                    <div className="flex flex-wrap gap-1">{AGE_BUCKETS.map(b => <Chip key={b.key} on={f.ages.includes(b.key)} onClick={() => toggle("ages", b.key)}>{b.label}</Chip>)}</div>
+                    <div className="flex flex-wrap gap-1">{AGE_BUCKETS.map(b => <Chip key={b.key} active={f.ages.includes(b.key)} onClick={() => toggle("ages", b.key)}>{b.label}</Chip>)}</div>
                     <div className="text-xs text-muted-foreground">Equipment / industry</div>
-                    <div className="flex flex-wrap gap-1">{CARGO.map(c => <Chip key={c} on={f.cargo.includes(c)} onClick={() => toggle("cargo", c)}>{EQUIP_LABEL[c]}</Chip>)}</div>
+                    <div className="flex flex-wrap gap-1">{CARGO.map(c => <Chip key={c} active={f.cargo.includes(c)} onClick={() => toggle("cargo", c)}>{EQUIP_LABEL[c]}</Chip>)}</div>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-2 items-center text-sm">
@@ -317,10 +318,6 @@ export default function CarriersTab() {
       {seqIds && <SequenceModal ids={seqIds} onClose={() => setSeqIds(null)} />}
     </div>
   );
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <Button type="button" size="xs" variant={on ? "default" : "outline"} aria-pressed={on} onClick={onClick} className="h-5 rounded-full px-2">{children}</Button>;
 }
 
 function CountChips({ c }: { c: Counts }) {

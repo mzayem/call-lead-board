@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export type PageTab = { label: string; href: string; active?: boolean };
 export function PageHeader({ title, actions, tabs, subtitle }: { title: ReactNode; actions?: ReactNode; tabs?: PageTab[]; subtitle?: ReactNode }) {
@@ -12,12 +12,11 @@ export function PageHeader({ title, actions, tabs, subtitle }: { title: ReactNod
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {tabs && tabs.length > 0 && (
-        <nav className="flex gap-1 border-b border-border" aria-label="Sections">
-          {tabs.map(t => (
-            <Link key={t.href + t.label} href={t.href} aria-current={t.active ? "page" : undefined}
-              className={cn("-mb-px border-b-2 px-3 py-1.5 text-sm", t.active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>{t.label}</Link>
-          ))}
-        </nav>
+        <Tabs value={tabs.find(t => t.active)?.href ?? ""}>
+          <TabsList aria-label="Sections">
+            {tabs.map(t => <TabsTrigger key={t.href} value={t.href} nativeButton={false} render={<Link href={t.href} />}>{t.label}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
       )}
     </div>
   );

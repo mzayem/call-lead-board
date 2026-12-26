@@ -8,6 +8,7 @@ import { EMAIL_FULL, queueMail, useEmailFull, useQueuedMail } from "@/lib/mail-q
 import { setStore, useSettings, useStore } from "@/lib/store";
 import { EQUIPMENT, EQUIP_LABEL, STAGES, STAGE_LABEL, STATE_NAMES, TZ_LIST } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -71,7 +72,7 @@ function Profile({ c }: { c: Ctx }) {
       <L t="Industry / cargo (comma separated)"><Inline label="Cargo" value={lead.cargo.join(", ")} onSave={v => c.setField("cargo", v.split(",").map(x => x.trim()).filter(Boolean))} /></L>
       <div>
         <div className="mb-1 text-xs text-muted-foreground">Trailer types</div>
-        <div className="flex flex-wrap gap-1">{EQUIPMENT.map(e => { const on = lead.equipment.includes(e); return <Button key={e} size="xs" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => c.setField("equipment", on ? lead.equipment.filter(x => x !== e) : [...lead.equipment, e])}>{on && <Check />}{EQUIP_LABEL[e]}</Button>; })}</div>
+        <div className="flex flex-wrap gap-1">{EQUIPMENT.map(e => { const on = lead.equipment.includes(e); return <Chip key={e} active={on} onClick={() => c.setField("equipment", on ? lead.equipment.filter(x => x !== e) : [...lead.equipment, e])}>{on && <Check />}{EQUIP_LABEL[e]}</Chip>; })}</div>
       </div>
       <div>
         <div className="mb-1 text-xs text-muted-foreground">Tags</div>
@@ -200,7 +201,7 @@ function History({ c }: { c: Ctx }) {
   const list = useMemo(() => all.filter(h => h.leadId === c.lead.id && (f === "all" || h.changes.some(x => x.field === "stage"))).slice().reverse(), [all, f, c.lead.id]);
   return (
     <div className="space-y-2 text-sm">
-      <div className="flex gap-1 text-xs">{(["all", "stage"] as const).map(x => <Button key={x} size="xs" variant={f === x ? "secondary" : "outline"} aria-pressed={f === x} onClick={() => setF(x)}>{x === "all" ? "All" : "Stage only"}</Button>)}</div>
+      <div className="flex gap-1 text-xs">{(["all", "stage"] as const).map(x => <Chip key={x} active={f === x} onClick={() => setF(x)}>{x === "all" ? "All" : "Stage only"}</Chip>)}</div>
       {list.map((h, i) => <div key={i} className="rounded-md border border-border bg-card p-2"><div className="text-xs text-muted-foreground">{h.by} · {new Date(h.at).toLocaleString()}</div>{h.changes.map((x, j) => <div key={j}><b>{x.field}</b>: {String(x.from ?? "") || "empty"} → {String(x.to ?? "") || "empty"}</div>)}</div>)}
       {!list.length && <div className="text-muted-foreground">No changes recorded.</div>}
     </div>
@@ -212,7 +213,7 @@ export function Tabs({ c }: { c: Ctx }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Profile");
   return (
     <UiTabs value={tab} onValueChange={v => setTab(v as (typeof TABS)[number])}>
-      <TabsList variant="line" className="mb-3 w-full justify-start overflow-x-auto border-b border-border">{TABS.map(t => <TabsTrigger key={t} value={t} className="flex-none">{t}</TabsTrigger>)}</TabsList>
+      <TabsList className="mb-3">{TABS.map(t => <TabsTrigger key={t} value={t}>{t}</TabsTrigger>)}</TabsList>
       <TabsContent value="Profile"><Profile c={c} /></TabsContent>
       <TabsContent value="Agreement"><Agreement c={c} /></TabsContent>
       <TabsContent value="Contacts"><Contacts c={c} /></TabsContent>

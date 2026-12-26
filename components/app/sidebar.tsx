@@ -61,7 +61,7 @@ export function Sidebar() {
           const n = i.badge ? counts[i.badge] : 0;
           return (
             <Link key={i.href} href={i.href} title={collapsed ? i.label : undefined} aria-current={active ? "page" : undefined}
-              className={cn("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-sidebar-accent", active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground")}>
+              className={cn("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-sidebar-accent", active && "bg-primary/15 font-semibold text-primary hover:bg-primary/20")}>
               <i.icon className={cn("size-4.5 shrink-0", active && "text-primary")} />
               {!collapsed && <span className="flex-1 truncate">{i.label}</span>}
               {n > 0 && (collapsed
@@ -74,7 +74,7 @@ export function Sidebar() {
       <div className="flex flex-col gap-0.5 border-t border-sidebar-border px-2 py-2">
         <UsagePopover collapsed={collapsed} />
         <NotificationsPopover collapsed={collapsed} />
-        <Link href="/settings" title={collapsed ? "Settings" : undefined} className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-sidebar-accent", path.startsWith("/settings") && "bg-sidebar-accent")}>
+        <Link href="/settings" title={collapsed ? "Settings" : undefined} className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-sidebar-accent", path.startsWith("/settings") && "bg-primary/15 font-semibold text-primary hover:bg-primary/20")}>
           <Cog className="size-4.5 shrink-0" />{!collapsed && <span>Settings</span>}
         </Link>
         <ThemeToggle collapsed={collapsed} />

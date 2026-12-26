@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { AGE_BUCKETS, EQUIPMENT, EQUIP_LABEL, STATE_NAMES, STAGES, STAGE_LABEL, SCOPES, DISPOSITIONS, TZ_LIST } from "@/lib/constants";
 import { ChevronDown, X } from "lucide-react";
@@ -61,7 +62,7 @@ export function QuickBar({ f, set, tags, quick, saved, onSave, onApplySaved, onD
   return (
     <div className="flex flex-wrap items-center gap-2">
       {quick.includes("q") && <Input className="h-7 w-56 text-xs" aria-label="Find by MC, DOT, name or phone" placeholder="Find MC, DOT, name, phone" value={q} onChange={e => typeQ(e.target.value)} />}
-      <Button size="sm" variant={f.interested === "1" ? "default" : "outline"} aria-pressed={f.interested === "1"} title="Replied, tagged Interested, or asked for a call back" onClick={() => set({ interested: f.interested === "1" ? "" : "1" })}>Interested</Button>
+      <Chip size="sm" active={f.interested === "1"} title="Replied, tagged Interested, or asked for a call back" onClick={() => set({ interested: f.interested === "1" ? "" : "1" })}>Interested</Chip>
       {quick.includes("priority") && <MultiPick label="Priority" options={PRIO_OPTS} value={csv(f.priority)} onChange={v => set({ priority: v.join(",") })} />}
       {quick.includes("ages") && <MultiPick label="Authority age" options={ageOpts} value={csv(f.ages)} onChange={v => set({ ages: v.join(",") })} />}
       {quick.includes("states") && <MultiPick label="State" searchable options={stateOpts} value={csv(f.states)} onChange={v => set({ states: v.join(",") })} />}

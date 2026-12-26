@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -65,7 +66,7 @@ function OfferEditor({ offer, onClose }: { offer: Offer; onClose: () => void }) 
         </div>
         {f.pickup && !/^\d{4}-/.test(f.pickup) && <div className="text-xs text-muted-foreground">Parsed pickup: {f.pickup}</div>}
         <div><div className="mb-1 text-xs text-muted-foreground">Trailer length (ft)</div><div className="flex flex-wrap gap-1">
-          {TRAILER_LENGTHS.map(n => <Button key={n} type="button" size="xs" variant={f.trailer.includes(n) ? "default" : "outline"} aria-pressed={f.trailer.includes(n)} onClick={() => up({ trailer: f.trailer.includes(n) ? f.trailer.filter(x => x !== n) : [...f.trailer, n] })}>{n}</Button>)}</div></div>
+          {TRAILER_LENGTHS.map(n => <Chip key={n} active={f.trailer.includes(n)} onClick={() => up({ trailer: f.trailer.includes(n) ? f.trailer.filter(x => x !== n) : [...f.trailer, n] })}>{n}</Chip>)}</div></div>
         <Field label="Notes"><Textarea rows={2} value={f.notes} onChange={e => up({ notes: e.target.value })} /></Field>
         <div className="flex items-center gap-3 text-sm"><Field label="Logo (under 100KB)"><Input type="file" accept="image/*" onChange={e => logo(e.target.files?.[0])} /></Field>
           {f.logo && <><img src={f.logo} alt="Logo" className="h-8" /><Button size="xs" variant="ghost" onClick={() => up({ logo: undefined })}>Remove</Button></>}</div>

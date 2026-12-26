@@ -6,6 +6,7 @@ import { api, logCall, logMessage, toQuery } from "@/lib/client";
 import { notifyChanged, onChanged, useSettings } from "@/lib/store";
 import { DISPOSITIONS, DISP_LABEL, EQUIP_LABEL } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectField } from "@/components/app/select-field";
 import { confirmDialog } from "@/components/app/lead-bits";
@@ -83,7 +84,7 @@ export function Rail({ lead }: { lead: Lead }) {
       </div>
       <div className="flex flex-wrap items-center gap-1 text-xs">
         <span className="mr-1 text-muted-foreground">{counts.calls} calls · {counts.emails} emails · {counts.texts} texts</span>
-        {FILTERS.map(f => <Button key={f} size="xs" variant={filter === f ? "secondary" : "outline"} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</Button>)}
+        {FILTERS.map(f => <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>{f}</Chip>)}
       </div>
       <ul className="space-y-1">
         {shown.map(a => {

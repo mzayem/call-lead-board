@@ -28,7 +28,7 @@ function Inner() {
         </Popover>
       </div>
       <Tabs value={tab} onValueChange={k => router.replace(`/sequence?tab=${k}`)}>
-        <TabsList className="h-auto flex-wrap">
+        <TabsList>
           {TABS.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}
         </TabsList>
       </Tabs>

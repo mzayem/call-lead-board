@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, BarChart3, Columns3, Download, ListPlus, Loader2, Mail, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { Lead } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/app/toast";
 import { EMAIL_FULL, useEmailFull } from "@/lib/mail-queue";
@@ -131,7 +132,7 @@ export function LeadList({ scope, initialFilters }: { scope: Scope; initialFilte
         <Button size="sm" variant="outline" onClick={() => setModal("chart")}><BarChart3 />Chart</Button>
         <Button size="sm" variant="outline" nativeButton={false} render={<a href={`/api/leads/export?${baseQuery}`} />} onClick={() => { toast.info("Preparing CSV download…"); return new Promise(r => setTimeout(r, 3000)); }}><Download />CSV</Button>
         <Button size="sm" variant="outline" onClick={() => setModal("cols")}><Columns3 />Columns</Button>
-        <Button size="sm" variant={panel ? "default" : "outline"} onClick={() => setPanel(p => !p)}><SlidersHorizontal />Filters</Button>
+        <Chip size="sm" active={panel} onClick={() => setPanel(p => !p)}><SlidersHorizontal />Filters</Chip>
         <Button size="sm" className="ml-auto" onClick={() => setModal("add")}><Plus />Add carrier</Button>
       </div>
       <QuickBar f={f} set={setFilters} tags={tags} quick={quick} saved={saved} owners={owners} onSave={saveFilter} onApplySaved={applySaved} onDeleteSaved={n => setSaved(s => s.filter(x => !(x.scope === colScope && x.name === n)))} />

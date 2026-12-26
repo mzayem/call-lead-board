@@ -10,6 +10,7 @@ import { currentAction, endOfDay, flatten, renderTemplate } from "@/lib/sequence
 import { getStore, onChanged, setStore, useSettings, useStore } from "@/lib/store";
 import { DISPOSITIONS, EQUIP_LABEL, STATE_TZ, TZ_IANA } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -259,7 +260,7 @@ function CallPanel({ lead, talk, queue, advance, onSetFollowUp, onDone, email }:
   return (
     <div className="space-y-2 rounded-md border border-border bg-card p-3">
       <LeadIntel lead={lead} />
-      <div className="flex flex-wrap gap-1">{QUICK.map(c => <Button key={c} size="xs" variant={disp === c ? "secondary" : "outline"} aria-pressed={disp === c} onClick={() => setDisp(c)}>{DISPOSITIONS.find(d => d.code === c)?.label}</Button>)}
+      <div className="flex flex-wrap gap-1">{QUICK.map(c => <Chip key={c} active={disp === c} onClick={() => setDisp(c)}>{DISPOSITIONS.find(d => d.code === c)?.label}</Chip>)}
         <SelectField label="Disposition" value={disp} onChange={setDisp} options={[{ value: "", label: "Disposition..." }, ...DISPOSITIONS.map(d => ({ value: d.code, label: d.label }))]} /></div>
       {talk && <div><Button size="xs" variant="link" className="px-0" onClick={() => setShowTalk(v => !v)}>{showTalk ? "Hide" : "Show"} talk track</Button>{showTalk && <div className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 text-sm">{talk}</div>}</div>}
       <Textarea aria-label="Call note" className="min-h-16" placeholder="Note" value={note} onChange={e => setNote(e.target.value)} />

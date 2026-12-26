@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import type { Lead } from "@/lib/types";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/app/toast";
@@ -154,7 +155,7 @@ export function ChartModal({ open, onClose, query }: BaseProps & { query: string
   const top = data.slice(0, 20); const max = top[0]?.value ?? 1;
   return (
     <Modal open={open} onClose={onClose} title="Chart these accounts" wide>
-      <div className="flex gap-1">{DIMS.map(d => <Button key={d} size="sm" variant={d === dim ? "default" : "outline"} onClick={() => setDim(d)}>{d}</Button>)}</div>
+      <div className="flex gap-1">{DIMS.map(d => <Chip key={d} size="sm" active={d === dim} onClick={() => setDim(d)}>{d}</Chip>)}</div>
       {loading ? <p className="text-sm text-muted-foreground">Loading {n}…</p> : (
         <div className="grid gap-4 sm:grid-cols-2">
           <ul className="max-h-72 space-y-1 overflow-auto pr-2 text-xs">{top.map(d => <li key={d.name} className="flex items-center gap-2"><span className="w-24 shrink-0 truncate">{dim === "State" ? STATE_NAMES[d.name] ?? d.name : d.name}</span><div className="h-3 flex-1 rounded bg-muted"><div className="h-full rounded bg-primary" style={{ width: `${d.value / max * 100}%` }} /></div><span className="w-10 text-right tabular-nums">{d.value}</span></li>)}</ul>
@@ -188,7 +189,7 @@ export function AddCarrierModal({ open, onClose, scope }: BaseProps & { scope: s
   const stage = SCOPES[scope]?.[0] ?? "prospect";
   return (
     <Modal open={open} onClose={onClose} title="Add carrier" wide>
-      <div className="flex gap-1"><Button size="sm" variant={mode === "lookup" ? "default" : "outline"} onClick={() => setMode("lookup")}>Look up</Button><Button size="sm" variant={mode === "manual" ? "default" : "outline"} onClick={() => setMode("manual")}>Enter yourself</Button></div>
+      <div className="flex gap-1"><Chip size="sm" active={mode === "lookup"} onClick={() => setMode("lookup")}>Look up</Chip><Chip size="sm" active={mode === "manual"} onClick={() => setMode("manual")}>Enter yourself</Chip></div>
       {dupId && <p className="rounded bg-muted p-2 text-sm">Already in your accounts. <Link className="text-primary underline" href={`/prospecting/${dupId}`}>Open it</Link></p>}
       {mode === "lookup" ? (
         <div className="flex flex-col gap-3">

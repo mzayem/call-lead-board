@@ -71,6 +71,7 @@ export function MarketClient() {
   const [sel, setSel] = useState<string | null>(null);
   const [colorBy, setColorBy] = useState<"tz" | "heat">("tz");
   const [search, setSearch] = useState("");
+  const [section, setSection] = useState("");
   const [rates, setRates] = useState({ van: "", reefer: "", flatbed: "", asOf: "" });
   const [laneFrom, setLaneFrom] = useState("TX"); const [laneTo, setLaneTo] = useState("FL");
   const [mpg, setMpg] = useState(6.5); const [tank, setTank] = useState(150);
@@ -162,9 +163,9 @@ export function MarketClient() {
         <ToggleGroup variant="outline" size="sm" aria-label="Equipment" value={[equip]} onValueChange={v => { if (v[0]) setEquip(v[0] as Equip); }}>
           {(Object.keys(EQ_LABEL) as Equip[]).map(e => <ToggleGroupItem key={e} value={e}>{EQ_LABEL[e]}</ToggleGroupItem>)}
         </ToggleGroup>
-        <Tabs value="" onValueChange={v => scrollTo(String(v))} aria-label="Sections">
+        <Tabs value={section} onValueChange={v => setSection(String(v))} aria-label="Sections">
           <TabsList>
-            {[["Find carriers", "mk-carriers"], ["This week", "mk-week"], ["Your lanes", "mk-lanes"], ["Map", "mk-map"]].map(([l, id]) => <TabsTrigger key={id} value={id}>{l}</TabsTrigger>)}
+            {[["Find carriers", "mk-carriers"], ["This week", "mk-week"], ["Your lanes", "mk-lanes"], ["Map", "mk-map"]].map(([l, id]) => <TabsTrigger key={id} value={id} onClick={() => scrollTo(id)}>{l}</TabsTrigger>)}
           </TabsList>
         </Tabs>
       </div>
