@@ -102,20 +102,23 @@ export default function CsvImport() {
     if (!valid.length) return toast.error("No valid rows to import");
     const tag = importTag(settings.timezone);
     stop.current = false; setProgress(0);
+    const t = toast.loading(`Importing ${valid.length} rows…`);
     const tot = { created: 0, skipped: 0, invalid: invalidCount, ids: [] as string[] };
     try {
       for (let i = 0; i < valid.length; i += 500) {
         if (stop.current) break;
         const j = await api<{ created: number; skipped: number; invalid: number; ids: string[] }>("/api/leads/import", { method: "POST", json: { leads: valid.slice(i, i + 500), tag, source: "csv" } });
         tot.created += j.created; tot.skipped += j.skipped; tot.invalid += j.invalid; tot.ids.push(...(j.ids ?? []));
-        setProgress(Math.min(100, Math.round(((i + 500) / valid.length) * 100)));
+        const done = Math.min(valid.length, i + 500);
+        setProgress(Math.round((done / valid.length) * 100));
+        t.update(`Imported ${done}/${valid.length} rows…`, done, valid.length);
       }
       if (tot.created) setStore("recentImports", p => [...p, { tag, at: new Date().toISOString(), count: tot.created }]);
       notifyChanged();
       setReport({ ...tot, tag });
-      toast.success(`Created ${tot.created}, skipped ${tot.skipped} duplicates, ${tot.invalid} invalid`);
+      t.success(`Created ${tot.created}, skipped ${tot.skipped} duplicates, ${tot.invalid} invalid`);
       if (settings.askSequenceAfterImport && tot.ids.length) setSeqIds(tot.ids);
-    } catch (e) { toast.error((e as Error).message); } finally { setProgress(null); }
+    } catch (e) { t.error((e as Error).message); } finally { setProgress(null); }
   }
 
   return (

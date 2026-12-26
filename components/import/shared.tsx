@@ -47,12 +47,17 @@ export function SequenceModal({ ids, onClose }: { ids: string[]; onClose: () => 
     const seq = sequences.find(s => s.id === seqId);
     if (!seq || !ids.length) return;
     setBusy(true);
+    const t = toast.loading(`Enrolling 0/${ids.length}…`);
     try {
       const start = new Date(`${date}T09:00:00`);
-      for (let i = 0; i < ids.length; i += 500) await enrol(ids.slice(i, i + 500), seq, start);
-      toast.success(`Enrolled ${ids.length} in ${seq.name}`);
+      for (let i = 0; i < ids.length; i += 500) {
+        await enrol(ids.slice(i, i + 500), seq, start);
+        const done = Math.min(ids.length, i + 500);
+        t.update(`Enrolling ${done}/${ids.length}…`, done, ids.length);
+      }
+      t.success(`Enrolled ${ids.length} in ${seq.name}`);
       onClose();
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { t.error((e as Error).message); } finally { setBusy(false); }
   }
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose(); }}>

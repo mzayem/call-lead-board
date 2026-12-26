@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "@/components/app/toast";
 import { useEffect } from "react";
 import { LogoMark } from "@/components/app/logo";
 import { authClient } from "@/lib/auth/client";
@@ -155,7 +156,7 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
   const [s, setS] = useSettings();
   const router = useRouter();
   const toCream = s.theme !== "cream";
-  async function logout() { try { await authClient.signOut(); } catch { /* ignore */ } router.push("/auth/sign-in"); router.refresh(); }
+  async function logout() { const t = toast.loading("Signing out…"); try { await authClient.signOut(); } catch { /* ignore */ } t.dismiss(); router.push("/auth/sign-in"); router.refresh(); }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className={rowBtn} title="Account"><UserCircle className="size-4.5 shrink-0" />{!collapsed && <span className="truncate">{s.userName || "Account"}</span>}</DropdownMenuTrigger>

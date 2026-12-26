@@ -97,6 +97,7 @@ export default function CarriersTab() {
 
   const query = (o = f) => ({ states: o.states, ages: o.ages, fleet: o.fleet, cargo: o.cargo, mcOnly: o.mcOnly, activeOnly: o.activeOnly, hasPhone: o.hasPhone, hasEmail: o.hasEmail, forHire: o.forHire, interstate: o.interstate, limit: o.limit });
   async function find(q: Record<string, unknown> = query(), isPitch = false) {
+    const t = toast.loading(isPitch && q.verify !== "off" ? "Searching and verifying carriers…" : "Searching carriers…");
     setFinding(true); setHotNote(null); setBanner(""); setCounts(null); setOpen(new Set()); setPitched(isPitch);
     try {
       const j = await api<{ rows: Row[]; counts?: Counts; verifiedCount?: number; motusFailures?: number; motusCapped?: boolean; quota?: { requested: number; granted: number; remaining: number } }>(`/api/census?${toQuery(q)}`);
@@ -108,8 +109,9 @@ export default function CarriersTab() {
         if (j.motusFailures || unv || (r.length > 0 && j.verifiedCount === 0)) setBanner(`Motus could not verify ${unv || j.motusFailures || "some"} lead(s) (rate limited or unavailable). Unverified rows are marked; their MC status may be out of date. Try again later or turn off verification.`);
       }
       setSel(new Set(r.map((x, i) => (x.inAccounts ? -1 : i)).filter(i => i >= 0)));
+      t.success(`Found ${r.length} carrier(s)`);
     } catch (e) {
-      const m = (e as Error).message; toast.error(m);
+      const m = (e as Error).message; t.error(m);
       if (/429|rate|motus/i.test(m)) setBanner(`Motus/FMCSA is rate limiting (${m}). Wait a minute and retry, or turn off Motus verification.`);
     } finally { setFinding(false); loadUsage(); }
   }
@@ -137,6 +139,7 @@ export default function CarriersTab() {
   async function importSel() {
     if (!chosen.length) return;
     setImporting(true);
+    const t = toast.loading(`Adding ${chosen.length} to accounts…`);
     const tag = importTag(settings.timezone);
     try {
       const leads = chosen.map(x => { const { motus, ...rest } = pickLead(x.r) as Record<string, any>; void motus; const tg = x.r.segment ? [`Seg ${x.r.segment}`] : []; return { ...rest, ...(tg.length ? { tags: tg } : {}), ...(hotNote ? { note: hotNote.note } : {}) }; });
@@ -144,10 +147,10 @@ export default function CarriersTab() {
       const j = await api<{ created: number; skipped: number; invalid: number; ids: string[] }>("/api/leads/import", { method: "POST", json: { leads, tag: tags, source: "census" } });
       setRecent(p => [...p, { tag: tags, at: new Date().toISOString(), count: j.created }]);
       notifyChanged();
-      toast.success(`Added ${j.created}, skipped ${j.skipped} duplicates${j.invalid ? `, ${j.invalid} invalid` : ""}`);
+      t.success(`Added ${j.created}, skipped ${j.skipped} duplicates${j.invalid ? `, ${j.invalid} invalid` : ""}`);
       setRows(null); setSel(new Set()); setHotNote(null); setCounts(null); setBanner("");
       if (settings.askSequenceAfterImport && j.ids?.length) setSeqIds(j.ids);
-    } catch (e) { toast.error((e as Error).message); } finally { setImporting(false); }
+    } catch (e) { t.error((e as Error).message); } finally { setImporting(false); }
   }
 
   const scope = saved.filter(s => s.scope === "import");
@@ -176,7 +179,7 @@ export default function CarriersTab() {
           <h2 className="font-semibold">Individual carrier lookup</h2>
           <form className="flex flex-wrap gap-2 items-end" onSubmit={e => { e.preventDefault(); lookup(); }}>
             <div className="grid gap-1"><Label className="text-xs text-muted-foreground">USDOT or MC number</Label><Input className="h-7 w-64 text-xs" placeholder="e.g. 1234567 or MC 123456" value={dot} onChange={e => setDot(e.target.value)} /></div>
-            <Button size="sm" type="submit" disabled={looking || locked}>{looking ? "Looking up..." : "Look up"}</Button>
+            <Button size="sm" type="submit" loading={looking} disabled={locked}>{looking ? "Looking up..." : "Look up"}</Button>
           </form>
           {results && (results.length === 0 ? <p className="text-sm text-muted-foreground">No carriers found.</p> : (
             <div className="grid gap-2 md:grid-cols-2">

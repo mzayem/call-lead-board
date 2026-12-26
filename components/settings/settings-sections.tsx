@@ -73,7 +73,10 @@ export function CalendarSection() {
   useEffect(() => {
     if (lastKey.current === calKey) return;
     lastKey.current = calKey;
-    const t = setTimeout(() => { resyncDueDates().then(n => { if (n) toast.success(`${n} running lead${n === 1 ? "" : "s"} re-dated for the new calendar`); }).catch(e => toast.error((e as Error).message)); }, 800);
+    const t = setTimeout(() => {
+      const progress = toast.loading("Re-dating running leads…");
+      resyncDueDates().then(n => { if (n) progress.success(`${n} running lead${n === 1 ? "" : "s"} re-dated for the new calendar`); else progress.dismiss(); }).catch(e => progress.error((e as Error).message));
+    }, 800);
     return () => clearTimeout(t);
   }, [calKey]);
   const toggleDay = (d: number) => {
@@ -142,11 +145,12 @@ export function MailSection() {
   useEffect(() => { setSent(emailsSentToday()); }, []);
   async function test(withTo: boolean) {
     setBusy(true);
+    const t = toast.loading(withTo ? `Sending test to ${to}…` : "Testing connection…");
     try {
       const r = await api<{ ok: boolean; sent: boolean; saved?: boolean; saveError?: string | null; sentFolder?: string | null }>("/api/email/test", { method: "POST", json: withTo ? { to } : {} });
-      if (r.saved === false) toast.error(`Test sent, but not saved to Sent: ${r.saveError}`);
-      else toast.success((r.sent ? `Test sent to ${to}` : "SMTP connection OK") + (r.sentFolder ? ` · IMAP OK, copies go to "${r.sentFolder}"` : ""));
-    } catch (e) { toast.error((e as Error).message); }
+      if (r.saved === false) t.error(`Test sent, but not saved to Sent: ${r.saveError}`);
+      else t.success((r.sent ? `Test sent to ${to}` : "SMTP connection OK") + (r.sentFolder ? ` · IMAP OK, copies go to "${r.sentFolder}"` : ""));
+    } catch (e) { t.error((e as Error).message); }
     setBusy(false);
   }
   return <Section id="mail" title="Mail">
@@ -241,8 +245,9 @@ export function DataSection() {
   async function clear() { if (await confirmDialog("Clear all local settings and data in this browser? Leads in the database are kept.")) { clearAll(); toast.success("Local data cleared"); refresh(); } }
   async function delAll() {
     if (!(await confirmDialog(`Permanently delete ALL ${dbCount ?? ""} leads and their activity from the database?`))) return;
-    try { await api("/api/leads/bulk", { method: "DELETE", json: { all: true } }); toast.success("All leads deleted"); setTyped(""); refresh(); window.dispatchEvent(new Event("dd:changed")); }
-    catch (e) { toast.error((e as Error).message); }
+    const t = toast.loading("Deleting all leads…");
+    try { await api("/api/leads/bulk", { method: "DELETE", json: { all: true } }); t.success("All leads deleted"); setTyped(""); refresh(); window.dispatchEvent(new Event("dd:changed")); }
+    catch (e) { t.error((e as Error).message); }
   }
   return <Section id="data" title="Data">
     <Row label="Backup"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={exp}>Export JSON</Button>

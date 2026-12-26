@@ -21,7 +21,7 @@ const kindOf = (s: Sequence) => { const a = flatten(s); const c = a.some(x => x.
 
 export function runSequence(seqId: string, router: ReturnType<typeof useRouter>, setActive: (id: string) => void) {
   setActive(seqId);
-  api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 1 })}`)
+  return api<{ rows: Lead[] }>(`/api/leads?${toQuery({ sequenceId: seqId, dueBefore: endOfDay(new Date()).toISOString(), sort: "nextDueAt", dir: "asc", per: 1 })}`)
     .then(r => { if (r.rows[0]) router.push(`/prospecting/${r.rows[0].id}?queue=1`); else toast.success("Nothing due today for this sequence"); })
     .catch(e => toast.error(e.message));
 }
