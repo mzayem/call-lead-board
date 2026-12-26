@@ -17,11 +17,9 @@ export function TodayCard({ dials, connects, due, cap, loading, onStart }: { dia
         <div className="flex flex-1 items-center gap-4 py-3">
           <div className="relative size-32 shrink-0" role="img" aria-label={`${dials} calls made, ${due} leads still due`}>
             <svg viewBox="0 0 120 120" className="size-full -rotate-90">
-              <defs><linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={{ stopColor: "#ffc24d" }} /><stop offset="1" style={{ stopColor: "#e8860c" }} /></linearGradient></defs>
               <circle cx="60" cy="60" r={R} fill="none" strokeWidth="10" className="stroke-secondary" />
               <circle cx="60" cy="60" r={R} fill="none" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - done)}
-                stroke="url(#ring)"
-                className="transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none" style={{ opacity: done ? 1 : 0 }} />
+                className="stroke-primary transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none" style={{ opacity: done ? 1 : 0 }} />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-[28px] leading-none font-semibold tabular-nums">{dials}</span>

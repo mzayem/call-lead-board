@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Dispatch Desk" },
 };
 // viewportFit lets the app use the whole iPhone screen; the shell pads for the notch and home bar
-export const viewport: Viewport = { themeColor: "#0f6673", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#f5a524", viewportFit: "cover" };
 
 // "cream" is the old name of the light theme
 const themeScript = `try{var t=JSON.parse(localStorage.getItem('dd:settings')||'{}').theme;document.documentElement.classList.toggle('dark',t!=='light'&&t!=='cream')}catch(e){}`;
@@ -42,7 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-full flex flex-col">
-        <NextTopLoader color="var(--brand)" showSpinner={false} />
+        <NextTopLoader color="var(--primary)" showSpinner={false} />
         {children}
       </body>
     </html>

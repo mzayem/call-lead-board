@@ -24,10 +24,10 @@ export function MobileNav() {
         const active = isActive(path, i.href);
         const due = (i.badge === "due" && counts.due) || (i.badge === "overdue" && counts.overdue) || 0;
         return (
-          <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cn(tab, active && "bg-primary/12 font-semibold text-primary before:absolute before:inset-x-5 before:top-0 before:h-1 before:rounded-full before:bg-brand")}>
+          <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cn(tab, active && "bg-primary/12 font-semibold text-primary")}>
             <i.icon className="size-5" />
             {i.href === "/prospecting" ? "Accounts" : i.label}
-            {due > 0 && <span className="absolute top-0.5 right-2 rounded-[999px] bg-warning/15 px-1 text-[10px] font-semibold text-warning">{due > 99 ? "99+" : due}</span>}
+            {due > 0 && <span className="absolute top-0.5 right-2 rounded-[999px] bg-primary/35 px-1 text-[10px] font-semibold text-foreground">{due > 99 ? "99+" : due}</span>}
           </Link>
         );
       })}

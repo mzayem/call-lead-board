@@ -52,8 +52,8 @@ export function useNavCounts() {
   };
 }
 
-const row = "squash relative flex h-10 w-full items-center gap-3 rounded-btn px-3 text-sm outline-none hover:bg-sidebar-accent max-md:min-h-11";
-const on = "bg-primary/12 font-semibold text-primary hover:bg-primary/16 before:absolute before:inset-y-2.5 before:left-0 before:w-1 before:rounded-full before:bg-brand";
+const row = "squash flex h-10 w-full items-center gap-3 rounded-btn px-3 text-sm outline-none hover:bg-sidebar-accent max-md:min-h-11";
+const on = "bg-primary/12 font-semibold text-primary hover:bg-primary/16";
 
 export function NavLink({ item, count, collapsed, onNavigate }: { item: Item; count?: number; collapsed?: boolean; onNavigate?: () => void }) {
   const path = usePathname();
@@ -66,7 +66,7 @@ export function NavLink({ item, count, collapsed, onNavigate }: { item: Item; co
       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
       {!!count && (
         <span title={item.badge === "overdue" ? "Overdue follow-ups" : item.badge === "due" ? "Due today" : "Total"}
-          className={cn("rounded-[999px] px-1.5 text-xs font-semibold tabular-nums", due ? "bg-warning/15 text-warning" : "bg-secondary text-muted-foreground", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-[10px]")}>
+          className={cn("rounded-[999px] px-1.5 text-xs font-semibold tabular-nums", due ? "bg-primary/35 text-foreground" : "bg-secondary text-foreground", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-[10px]")}>
           {collapsed && count > 99 ? "99+" : count}
         </span>
       )}
@@ -91,7 +91,7 @@ export function Sidebar() {
           <button onClick={toggle} aria-label="Expand sidebar" title="Expand sidebar (press [)" className="squash rounded-btn p-1.5 hover:bg-sidebar-accent"><LogoMark className="h-5" /></button>
         ) : (
           <>
-            <span className="flex items-center gap-2 pl-1 whitespace-nowrap"><LogoMark className="h-5 shrink-0" /><span className="text-base font-semibold tracking-tight">Dispatch <span className="text-brand-text">Desk</span></span></span>
+            <span className="flex items-center gap-2 pl-1 whitespace-nowrap"><LogoMark className="h-5 shrink-0" /><span className="text-base font-semibold tracking-tight">Dispatch Desk</span></span>
             <button onClick={toggle} aria-label="Collapse sidebar" title="Collapse sidebar (press [)" className="squash rounded-btn p-2 text-muted-foreground hover:bg-sidebar-accent"><PanelLeftClose className="size-4.5" /></button>
           </>
         )}
@@ -153,7 +153,7 @@ export function NotificationsPopover({ collapsed, side = "right" }: Place) {
     <Popover>
       <PopoverTrigger className={cn(row, "relative", collapsed && "justify-center px-0")} title="Notifications" aria-label="Notifications">
         <Bell className="size-4.5 shrink-0" />{!collapsed && <span className="flex-1 text-left">Notifications</span>}
-        {rows.length > 0 && <span className={cn("rounded-[999px] bg-warning/15 px-1.5 text-xs font-semibold text-warning", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-[10px]")}>{rows.length}</span>}
+        {rows.length > 0 && <span className={cn("rounded-[999px] bg-primary/35 px-1.5 text-xs font-semibold text-foreground", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-[10px]")}>{rows.length}</span>}
       </PopoverTrigger>
       <PopoverContent side={side} align="end" className="w-80 gap-2">
         <p className="font-medium">Follow-ups due within 2h</p>
