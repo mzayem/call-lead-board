@@ -100,12 +100,12 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
   <div className="flex flex-col gap-1"><span className="text-xs font-medium text-muted-foreground">{label}</span>{children}</div>
 );
 
-export function SidePanel({ f, set, tags, owners, scope, onClose, onReset }: { f: F; set: (p: F) => void; tags: { tag: string; count: number }[]; owners: string[]; scope: string; onClose: () => void; onReset: () => void }) {
+export function SidePanel({ f, set, tags, owners, scope, onClose, onReset, className = "" }: { className?: string; f: F; set: (p: F) => void; tags: { tag: string; count: number }[]; owners: string[]; scope: string; onClose: () => void; onReset: () => void }) {
   const [d, setD] = useState<F>(f);
   const up = (p: F) => setD(x => ({ ...x, ...p }));
   const stageOpts = (scope === "accounts" ? STAGES : SCOPES[scope] ?? []).map(v => ({ v, l: STAGE_LABEL[v] }));
   return (
-    <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-border bg-card p-3" aria-label="Filters">
+    <aside className={`flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-inner border border-border bg-card p-3 ${className}`} aria-label="Filters">
       <div className="flex items-center justify-between"><h2 className="font-medium">Filters <span className="text-xs text-muted-foreground">(match all)</span></h2><Button variant="ghost" size="icon-xs" aria-label="Close filters" onClick={onClose}><X /></Button></div>
       <Row label="Priority"><MultiPick label="Priority" options={PRIO_OPTS} value={csv(d.priority)} onChange={v => up({ priority: v.join(",") })} /></Row>
       <Row label="Segment"><MultiPick label="Segment" options={[{ v: "1", l: "1 New authority" }, { v: "2", l: "2 New in field" }, { v: "3", l: "3 Established underused" }, { v: "4", l: "4 Larger fleets" }]} value={csv(d.segment)} onChange={v => up({ segment: v.join(",") })} /></Row>

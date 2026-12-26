@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
@@ -59,6 +59,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { LeadCards } from "./lead-cards";
+import { RowSkeleton } from "./row-skeleton";
+import { useLeadPage } from "@/hooks/use-lead-page";
 import { confirmAsk, fetchAll, Sel } from "./util";
 
 export type Scope = "accounts" | "opportunities" | "closed_lost" | "customers";
@@ -87,8 +92,6 @@ export function LeadList({
   const [f, setF] = useState<F>(initialFilters ?? {});
   const [page, setPage] = useState(1);
   const [per, setPer] = useState(50);
-  const [rows, setRows] = useState<Lead[]>([]);
-  const [total, setTotal] = useState(0);
   const [tick, setTick] = useState(0);
   const [tags, setTags] = useState(EMPTY_TAGS);
   const [sel, setSel] = useState<Map<string, Lead>>(new Map());
@@ -107,8 +110,8 @@ export function LeadList({
     setWidthScope(colScope);
     setWidths(readWidths(colScope));
   }
-  const reqId = useRef(0);
   const emailFull = useEmailFull();
+  const mobile = useIsMobile();
 
   const setFilters = useCallback((p: F) => {
     setF((x) => ({ ...x, ...p }));
@@ -133,31 +136,16 @@ export function LeadList({
   );
 
   useEffect(() => onChanged(() => setTick((t) => t + 1)), []);
-  // loading until the latest request (query + refetch tick) has finished
-  const request = `${query}#${tick}`;
-  const [doneRequest, setDoneRequest] = useState("");
-  const loading = doneRequest !== request;
-  useEffect(() => {
-    const id = ++reqId.current;
-    api<{ rows: Lead[]; total: number }>(`/api/leads?${query}`)
-      .then((r) => {
-        if (id !== reqId.current) return;
-        setRows(r.rows);
-        setTotal(r.total);
-        setOwners((o) =>
-          [
-            ...new Set([
-              ...o,
-              ...r.rows.map((x) => x.owner).filter((x): x is string => !!x),
-            ]),
-          ].sort(),
-        );
-      })
-      .catch((e) => toast.error(e.message))
-      .finally(() => {
-        if (id === reqId.current) setDoneRequest(request);
-      });
-  }, [query, request]);
+  const { rows, total, loading, stale, setRows } = useLeadPage(`/api/leads?${query}`, tick, (n) =>
+    page * per < n ? `/api/leads?${baseQuery}&${toQuery({ page: page + 1, per })}` : null,
+  );
+  // the Owner filter offers every owner seen so far
+  const [seenRows, setSeenRows] = useState<Lead[]>([]);
+  if (seenRows !== rows) {
+    setSeenRows(rows);
+    const found = rows.map((x) => x.owner).filter((x): x is string => !!x && !owners.includes(x));
+    if (found.length) setOwners([...new Set([...owners, ...found])].sort());
+  }
   useEffect(() => {
     api<{ tags: { tag: string; count: number }[] }>("/api/leads/stats")
       .then((s) => setTags(s.tags ?? []))
@@ -327,6 +315,37 @@ export function LeadList({
   };
 
   const hasFilters = Object.values(f).some(Boolean);
+  const quickBar = (
+    <QuickBar
+        f={f}
+        set={setFilters}
+        tags={tags}
+        quick={quick}
+        saved={saved}
+        owners={owners}
+        onSave={saveFilter}
+        onApplySaved={applySaved}
+        onDeleteSaved={(n) =>
+          setSaved((s) =>
+            s.filter((x) => !(x.scope === colScope && x.name === n)),
+          )
+        }
+      />
+  );
+  // key: the panel keeps a draft, so it starts again when the filters change
+  const sidePanel = (className?: string) => (
+    <SidePanel
+      key={baseQuery}
+      className={className}
+      scope={colScope}
+      f={f}
+      set={(p) => setFilters(p)}
+      tags={tags}
+      owners={owners}
+      onClose={() => setPanel(false)}
+      onReset={resetAll}
+    />
+  );
   const pages = Math.max(1, Math.ceil(total / per));
   const sortLabel = (key?: string) =>
     key && f.sort === key ? (
@@ -340,38 +359,6 @@ export function LeadList({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!count || emailFull}
-          onClick={() => setModal("email")}
-        >
-          <Mail />
-          {emailFull ? EMAIL_FULL : "Email selected"}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!count}
-          onClick={() => setModal("seq")}
-        >
-          <ListPlus />
-          Add to sequence
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!count}
-          onClick={() => setModal("edit")}
-        >
-          <Pencil />
-          Bulk edit
-        </Button>
-        <Button size="sm" variant="destructive" disabled={!count} onClick={del}>
-          <Trash2 />
-          Delete selected
-        </Button>
-        <span className="mx-1 h-5 w-px bg-border" />
         <Button size="sm" variant="outline" onClick={() => setModal("chart")}>
           <BarChart3 />
           Chart
@@ -389,10 +376,12 @@ export function LeadList({
           <Download />
           CSV
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setModal("cols")}>
-          <Columns3 />
-          Columns
-        </Button>
+        {!mobile && (
+          <Button size="sm" variant="outline" onClick={() => setModal("cols")}>
+            <Columns3 />
+            Columns
+          </Button>
+        )}
         <Chip size="sm" active={panel} onClick={() => setPanel((p) => !p)}>
           <SlidersHorizontal />
           Filters
@@ -402,21 +391,7 @@ export function LeadList({
           Add carrier
         </Button>
       </div>
-      <QuickBar
-        f={f}
-        set={setFilters}
-        tags={tags}
-        quick={quick}
-        saved={saved}
-        owners={owners}
-        onSave={saveFilter}
-        onApplySaved={applySaved}
-        onDeleteSaved={(n) =>
-          setSaved((s) =>
-            s.filter((x) => !(x.scope === colScope && x.name === n)),
-          )
-        }
-      />
+      {!mobile && quickBar}
       {hasFilters && (
         <div>
           <Button
@@ -430,58 +405,55 @@ export function LeadList({
         </div>
       )}
       {count > 0 && (
-        <div className="rounded-lg bg-primary/10 px-3 py-1.5 text-sm">
-          {allMatching
-            ? `All ${total} matching selected.`
-            : `${sel.size} selected.`}{" "}
+        <div className="flex flex-wrap items-center gap-2 rounded-field bg-primary/10 px-3 py-2 text-sm">
+          <span className="font-medium">
+            {allMatching ? `All ${total} matching selected` : `${sel.size} selected`}
+          </span>
           {!allMatching && pageAllSelected && total > rows.length && (
-            <Button
-              variant="link"
-              size="xs"
-              className="h-auto px-0 font-medium"
-              onClick={() => setAllMatching(true)}
-            >
+            <Button variant="link" size="xs" className="h-auto px-0 font-medium" onClick={() => setAllMatching(true)}>
               Select all {total} matching
             </Button>
-          )}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto px-0"
-            onClick={() => {
-              setSel(new Map());
-              setAllMatching(false);
-            }}
-          >
+          )}
+          <Button variant="link" size="xs" className="h-auto px-0" onClick={() => { setSel(new Map()); setAllMatching(false); }}>
             Clear
           </Button>
+          <div className="ml-auto flex flex-wrap gap-2 max-md:ml-0">
+            <Button size="sm" variant="outline" disabled={emailFull} onClick={() => setModal("email")}>
+              <Mail />
+              {emailFull ? EMAIL_FULL : "Email selected"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setModal("seq")}>
+              <ListPlus />
+              Add to sequence
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setModal("edit")}>
+              <Pencil />
+              Bulk edit
+            </Button>
+            <Button size="sm" variant="destructive" onClick={del}>
+              <Trash2 />
+              Delete selected
+            </Button>
+          </div>
         </div>
       )}
       <div className="flex items-start gap-3">
-        {panel && (
-          <SidePanel
-            key={baseQuery}
-            scope={colScope}
-            f={f}
-            set={(p) => setFilters(p)}
-            tags={tags}
-            owners={owners}
-            onClose={() => setPanel(false)}
-            onReset={resetAll}
-          />
-        )}
+        {panel && !mobile && sidePanel()}
         <div className="min-w-0 flex-1">
           <div
             aria-busy={loading}
-            className={`overflow-auto rounded-xl border border-border transition-opacity ${loading && rows.length ? "opacity-60" : ""}`}
+            className={`transition-opacity md:overflow-auto md:rounded-inner md:border md:border-border md:bg-card ${stale && rows.length ? "opacity-60" : ""}`}
           >
+            {mobile ? (
+              <LeadCards rows={rows} isSelected={(id) => allMatching || sel.has(id)} onToggle={toggle} allSelected={pageAllSelected} onToggleAll={togglePage} />
+            ) : (
             <Table
               className="table-fixed border-collapse text-sm"
               style={{ width: 40 + visible.reduce((a, id) => a + wOf(id), 0) }}
             >
-              <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableHeader className="sticky top-0 z-20 bg-card">
                 <TableRow>
-                  <TableHead style={{ width: 40 }} className="h-auto p-2">
+                  <TableHead style={{ width: 40 }} className="sticky left-0 z-10 h-auto bg-card p-2">
                     <Checkbox
                       aria-label="Select page"
                       checked={pageAllSelected}
@@ -494,7 +466,7 @@ export function LeadList({
                       <TableHead
                         key={id}
                         style={{ width: wOf(id) }}
-                        className="relative h-auto border-l border-border p-2 text-left text-xs font-medium text-muted-foreground"
+                        className={`${id === "prospect" ? "sticky left-10 z-10 bg-card" : "relative"} h-auto border-l border-border p-2 text-left text-xs font-medium text-muted-foreground`}
                         aria-sort={
                           f.sort === c.sort && c.sort
                             ? f.dir === "asc"
@@ -531,9 +503,9 @@ export function LeadList({
                 {rows.map((l) => (
                   <TableRow
                     key={l.id}
-                    className={`border-t border-border align-top ${sel.has(l.id) || allMatching ? "bg-primary/5" : ""}`}
+                    className={`group/row border-t border-border align-top ${sel.has(l.id) || allMatching ? "bg-accent" : "bg-card"}`}
                   >
-                    <TableCell className="p-2">
+                    <TableCell className="sticky left-0 z-10 bg-inherit p-2">
                       <Checkbox
                         aria-label={`Select ${l.company}`}
                         checked={sel.has(l.id) || allMatching}
@@ -543,7 +515,7 @@ export function LeadList({
                     {visible.map((id) => (
                       <TableCell
                         key={id}
-                        className="overflow-hidden whitespace-normal p-2"
+                        className={`overflow-hidden whitespace-normal p-2 ${id === "prospect" ? "sticky left-10 z-10 bg-inherit" : ""}`}
                         style={{ width: wOf(id) }}
                       >
                         <Cell id={id} l={l} ctx={ctx} />
@@ -553,6 +525,7 @@ export function LeadList({
                 ))}
               </TableBody>
             </Table>
+            )}
             {!loading && rows.length === 0 && (
               <div className="flex flex-col items-center gap-3 p-10 text-center">
                 <p className="text-muted-foreground">
@@ -574,11 +547,7 @@ export function LeadList({
                 </div>
               </div>
             )}
-            {loading && rows.length === 0 && (
-              <p className="p-6 text-center text-sm text-muted-foreground">
-                Loading…
-              </p>
-            )}
+            {loading && rows.length === 0 && <RowSkeleton />}
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -629,6 +598,15 @@ export function LeadList({
           </div>
         </div>
       </div>
+      {mobile && (
+        <Sheet open={panel} onOpenChange={setPanel}>
+          <SheetContent side="bottom" showCloseButton={false} className="max-h-[85dvh] gap-3 overflow-y-auto rounded-t-card p-3">
+            <SheetTitle className="sr-only">Filters</SheetTitle>
+            {quickBar}
+            {sidePanel("w-full! overflow-visible!")}
+          </SheetContent>
+        </Sheet>
+      )}
       <Dialog open={naming} onOpenChange={setNaming}>
         <DialogContent className="sm:max-w-sm">
           <form

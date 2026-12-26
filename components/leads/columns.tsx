@@ -11,9 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { PriorityBadge, CopyBtn } from "./lead-intel";
+import { PriorityBadge } from "./lead-intel";
 import { ageMonths, copy, fillLink, fmtDate, fmtDateTime, fmtPhone, LocalTime, Sel } from "./util";
 import { RESEARCH_LINKS } from "@/lib/api-links";
+import { displayName } from "@/lib/format";
 
 export type ColDef = { id: string; label: string; width: number; sort?: string; extra?: boolean; hidden?: boolean };
 export const COLS: ColDef[] = [
@@ -59,7 +60,7 @@ export function EquipChip({ e }: { e: string }) {
   const i = EQ_INFO[e];
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="secondary" size="xs" className="h-5 rounded-full px-2 text-[11px] font-normal" />}>{EQUIP_LABEL[e] ?? e}</PopoverTrigger>
+      <PopoverTrigger render={<Button variant="secondary" size="xs" className="h-5 rounded-full px-2 text-xs font-normal" />}>{EQUIP_LABEL[e] ?? e}</PopoverTrigger>
       <PopoverContent align="start" className="w-64 gap-1 text-xs">
         <div className="text-3xl" aria-hidden>{i?.pic ?? "🚚"}</div>
         <div className="font-medium">{EQUIP_LABEL[e] ?? e}</div>
@@ -94,7 +95,7 @@ function EmailLink({ l, ctx }: { l: Lead; ctx: CellCtx }) {
 function Notes({ l, ctx }: { l: Lead; ctx: CellCtx }) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState("");
-  if (!edit) return <Button variant="ghost" size="xs" className="line-clamp-2 h-auto w-full justify-start whitespace-pre-wrap px-1 text-left font-normal text-muted-foreground" onClick={() => { setV(l.note ?? ""); setEdit(true); }}>{l.note || "Add note…"}</Button>;
+  if (!edit) return <Button variant="ghost" size="xs" className="h-auto w-full justify-start px-1 text-left font-normal whitespace-normal text-muted-foreground" onClick={() => { setV(l.note ?? ""); setEdit(true); }}><span className="line-clamp-2 whitespace-pre-wrap">{l.note || "Add note…"}</span></Button>;
   return <Textarea autoFocus aria-label="Note" className="min-h-0 rounded-md p-1 text-xs md:text-xs" rows={3} value={v} onChange={e => setV(e.target.value)}
     onBlur={() => { setEdit(false); if (v !== (l.note ?? "")) ctx.patch(l, { note: v }); }} onKeyDown={e => { if (e.key === "Escape") setEdit(false); }} />;
 }
@@ -102,8 +103,8 @@ function Tags({ l, ctx }: { l: Lead; ctx: CellCtx }) {
   const [adding, setAdding] = useState(false);
   const [v, setV] = useState("");
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {l.tags.map(t => <Badge key={t} variant="secondary" className="gap-0.5 text-[11px]">{t}<Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Remove ${t}`} onClick={() => ctx.tag(l, null, t)}><X /></Button></Badge>)}
+    <div className="flex max-h-16 flex-wrap items-center gap-1 overflow-y-auto">
+      {l.tags.map(t => <Badge key={t} variant="secondary" className="gap-0.5 text-xs">{t}<Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Remove ${t}`} onClick={() => ctx.tag(l, null, t)}><X /></Button></Badge>)}
       {adding ? <Input autoFocus aria-label="New tag" className="h-6 w-20 rounded-md px-1 text-xs md:text-xs" value={v} onChange={e => setV(e.target.value)}
         onBlur={() => { setAdding(false); if (v.trim()) ctx.tag(l, v.trim()); setV(""); }} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setV(""); setAdding(false); } }} />
         : <Button variant="outline" size="icon-xs" className="size-5 rounded-full border-dashed" aria-label="Add tag" onClick={() => setAdding(true)}><Plus /></Button>}
@@ -116,12 +117,12 @@ export function Cell({ id, l, ctx }: { id: string; l: Lead; ctx: CellCtx }) {
   switch (id) {
     case "prospect": return (
       <div className="min-w-0">
-        <Link href={`/prospecting/${l.id}`} className="block truncate font-medium hover:text-primary">{l.ownerName || l.company}</Link>
-        {l.ownerName && <div className="truncate text-xs text-muted-foreground">{l.company}</div>}
+        <Link href={`/prospecting/${l.id}`} className="block truncate font-medium hover:text-primary">{displayName(l.ownerName || l.company)}</Link>
+        {l.ownerName && <div className="truncate text-xs text-muted-foreground">{displayName(l.company)}</div>}
         <div className="flex flex-wrap items-center gap-1 pt-0.5">
           {l.equipment.map(e => <EquipChip key={e} e={e} />)}
-          {l.cargo.length > 0 && <span className="truncate text-[11px] text-muted-foreground">{l.cargo.slice(0, 2).join(", ")}</span>}
-          {m != null && m < 12 && <Badge variant={m < 6 ? "destructive" : "secondary"} className="h-4 text-[10px]">{m < 6 ? "New auth" : "Young auth"} · {m} mo old</Badge>}
+          {l.cargo.length > 0 && <span className="truncate text-xs text-muted-foreground">{l.cargo.slice(0, 2).join(", ")}</span>}
+          {m != null && m < 12 && <Badge variant={m < 6 ? "destructive" : "secondary"} className="h-4 text-xs">{m < 6 ? "New auth" : "Young auth"} · {m} mo old</Badge>}
         </div>
       </div>);
     case "priority": return <PriorityBadge p={l.priority} />;
@@ -136,7 +137,7 @@ export function Cell({ id, l, ctx }: { id: string; l: Lead; ctx: CellCtx }) {
       <div className="flex flex-col gap-0.5 text-xs">
         {l.phone ? <div className="flex items-center gap-1"><span className="tabular-nums">{fmtPhone(l.phone)}</span>
           <Button variant="ghost" size="icon-xs" className="size-4" aria-label="Copy phone" onClick={() => copy(l.phone!)}><Copy /></Button>
-          <button type="button" aria-label="Copy number to call" title="Copy number" onClick={() => placeCall(l.phone!)} className="inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-primary-foreground"><Phone className="size-3" />Call</button></div> : <span className="text-muted-foreground">No phone</span>}
+          <Button variant="call" size="xs" className="pointer-coarse:min-h-11" aria-label="Call" onClick={() => placeCall(l.phone!)}><Phone />Call</Button></div> : <span className="text-muted-foreground">No phone</span>}
         {l.email ? <EmailLink l={l} ctx={ctx} /> : <span className="text-muted-foreground">No email</span>}
       </div>);
     case "state": return <div className="text-xs"><div>{l.state ?? "—"}{l.city ? ` · ${l.city}` : ""}</div><LocalTime lead={l} /></div>;
@@ -149,8 +150,8 @@ export function Cell({ id, l, ctx }: { id: string; l: Lead; ctx: CellCtx }) {
     case "trucks": return <span className="text-xs">{l.trucks ?? "—"}</span>;
     case "authority": return (
       <div className="flex items-center gap-1 text-xs">
-        <Badge variant={l.authorityStatus === "active" ? "default" : "secondary"} className="h-4 text-[11px]">{l.authorityStatus ?? "unknown"}</Badge>
-        {l.dotNumber && <a aria-label="SAFER" target="_blank" rel="noreferrer" href={fillLink(ctx.research.find(r => r.label === "SAFER")?.url ?? RESEARCH_LINKS.safer, l)}><ExternalLink className="size-3" /></a>}
+        <Badge variant={l.authorityStatus === "active" ? "default" : "secondary"} className="h-4 text-xs">{l.authorityStatus ?? "unknown"}</Badge>
+        {l.dotNumber && <a aria-label="SAFER" className="inline-flex size-6 items-center justify-center rounded-md hover:bg-accent pointer-coarse:size-11" target="_blank" rel="noreferrer" href={fillLink(ctx.research.find(r => r.label === "SAFER")?.url ?? RESEARCH_LINKS.safer, l)}><ExternalLink className="size-3" /></a>}
       </div>);
     case "stage": return (
       <Sel label="Stage" className={`h-6 rounded-full px-2 ${STAGE_CLS[l.stage] ?? ""}`} value={l.stage} onChange={v => ctx.patch(l, { stage: v })} options={STAGES.map(s => ({ value: s, label: STAGE_LABEL[s] }))} />);
@@ -162,19 +163,18 @@ export function Cell({ id, l, ctx }: { id: string; l: Lead; ctx: CellCtx }) {
     case "customerSince": return <span className="text-xs">{fmtDate(l.updatedAt)}</span>;
     case "owner": return <span className="text-xs">{l.owner || "Unassigned"}</span>;
     case "targetRpm": return <RpmEdit id={l.id} ctx={ctx} />;
-    case "resources": return <div className="flex flex-wrap gap-1 text-xs">{ctx.research.map(r => <a key={r.label} className="text-primary hover:underline" target="_blank" rel="noreferrer" href={fillLink(r.url, l)}>{r.label}</a>)}</div>;
+    case "resources": return <div className="flex flex-wrap gap-1 text-xs">{ctx.research.map(r => <a key={r.label} className="inline-flex min-h-6 min-w-6 items-center text-primary hover:underline pointer-coarse:min-h-11" target="_blank" rel="noreferrer" href={fillLink(r.url, l)}>{r.label}</a>)}</div>;
   }
   return null;
 }
 
+// two lines only, so rows stay short; the whole script is on the lead page
 function Opener({ l }: { l: Lead }) {
-  const [open, setOpen] = useState(false);
   if (!l.opener) return <span className="text-xs text-muted-foreground">-</span>;
   return (
-    <div className="text-xs">
-      <button type="button" aria-expanded={open} title={open ? "Collapse" : "Click to expand"} onClick={() => setOpen(o => !o)} className={`block w-full cursor-pointer text-left ${open ? "whitespace-pre-wrap" : "line-clamp-2"}`}>{l.opener}</button>
-      {open && <CopyBtn text={l.opener} label="Copy opener" className="mt-1" />}
-    </div>
+    <Link href={`/prospecting/${l.id}`} title="Open the lead for the full script" className="block text-xs hover:text-primary">
+      <span className="line-clamp-2">{l.opener}</span>
+    </Link>
   );
 }
 

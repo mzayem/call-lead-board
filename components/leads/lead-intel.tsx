@@ -9,14 +9,14 @@ import { toast } from "@/components/app/toast";
 
 export const PRIORITY_LABEL: Record<string, string> = { P1: "P1 Hot", P2: "P2 Warm", P3: "P3 Cold" };
 const PRIORITY_CLS: Record<string, string> = {
-  P1: "bg-destructive/20 text-destructive border-destructive/30",
+  P1: "bg-destructive/10 text-destructive border-destructive/30",
   P2: "bg-primary/20 text-primary border-primary/30",
   P3: "bg-muted text-muted-foreground border-border",
 };
 
 export function PriorityBadge({ p }: { p?: string | null }) {
   if (!p) return <span className="text-xs text-muted-foreground">-</span>;
-  return <Badge variant="outline" className={`h-4 text-[11px] ${PRIORITY_CLS[p] ?? ""}`}>{PRIORITY_LABEL[p] ?? p}</Badge>;
+  return <Badge variant="outline" className={`h-4 text-xs ${PRIORITY_CLS[p] ?? ""}`}>{PRIORITY_LABEL[p] ?? p}</Badge>;
 }
 
 export function isUsDst(d = new Date()): boolean {

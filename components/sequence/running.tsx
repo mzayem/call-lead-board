@@ -1,4 +1,8 @@
 "use client";
+import { cached, keep } from "@/lib/page-cache";
+import { RowSkeleton } from "@/components/leads/row-skeleton";
+import { useLeadPage } from "@/hooks/use-lead-page";
+import { displayName } from "@/lib/format";
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -74,12 +78,15 @@ const PER = 50;
 const jitteredMs = (sec: number) => sec * 1000 * (0.7 + Math.random() * 0.6);
 
 export function useStats() {
-  const [stats, setStats] = React.useState<Stats | null>(null);
+  const [stats, setStats] = React.useState<Stats | null>(() => cached<Stats>("stats") ?? null);
   const load = React.useCallback(() => {
     api<Stats>(
       `/api/leads/stats?since=${encodeURIComponent(new Date(new Date().setHours(0, 0, 0, 0)).toISOString())}`,
     )
-      .then(setStats)
+      .then((r) => {
+        keep("stats", r);
+        setStats(r);
+      })
       .catch(() => {});
   }, []);
   React.useEffect(() => {
@@ -379,10 +386,6 @@ export function RunningTab() {
     dir: "asc",
   });
   const [page, setPage] = React.useState(1);
-  const [data, setData] = React.useState<{ rows: Lead[]; total: number }>({
-    rows: [],
-    total: 0,
-  });
   const [sel, setSel] = React.useState<Set<string>>(new Set());
   const [compose, setCompose] = React.useState<Lead | null>(null);
   const [bulkEdit, setBulkEdit] = React.useState(false);
@@ -429,23 +432,10 @@ export function RunningTab() {
     [seqId, f],
   );
   const listUrl = `/api/leads?${toQuery({ ...baseQ, sort: f.sort, dir: f.dir, page, per: PER })}`;
-  // loading until the latest request (url + refetch counter) has finished
-  const request = `${listUrl}#${rev}`;
-  const [doneRequest, setDoneRequest] = React.useState("");
-  const loading = !!seqId && doneRequest !== request;
-  React.useEffect(() => {
-    if (!seqId) return;
-    let alive = true;
-    api<{ rows: Lead[]; total: number }>(listUrl)
-      .then((r) => {
-        if (alive) setData(r);
-      })
-      .catch((e) => toast.error(e.message))
-      .finally(() => alive && setDoneRequest(request));
-    return () => {
-      alive = false;
-    };
-  }, [listUrl, request, seqId]);
+  const data = useLeadPage(seqId ? listUrl : null, rev, (n) =>
+    page * PER < n ? `/api/leads?${toQuery({ ...baseQ, sort: f.sort, dir: f.dir, page: page + 1, per: PER })}` : null,
+  );
+  const loading = data.loading;
   // a new filter or sequence goes back to page 1 with nothing selected
   const [shownFor, setShownFor] = React.useState({ seqId, f });
   if (shownFor.seqId !== seqId || shownFor.f !== f) {
@@ -867,7 +857,7 @@ export function RunningTab() {
         aria-busy={loading}
         className={cn(
           "rounded-xl border border-border transition-opacity",
-          loading && "opacity-60",
+          data.stale && data.rows.length > 0 && "opacity-60",
         )}
       >
         <Table>
@@ -933,10 +923,10 @@ export function RunningTab() {
                       onClick={stash}
                       className="font-medium hover:underline"
                     >
-                      {l.ownerName || l.company}
+                      {displayName(l.ownerName || l.company)}
                     </Link>
                     <div className="text-xs text-muted-foreground">
-                      {l.company}
+                      {displayName(l.company)}
                       {l.state ? ` · ${l.state}` : ""}
                     </div>
                   </TableCell>
@@ -1164,7 +1154,7 @@ export function RunningTab() {
                   colSpan={10}
                   className="p-6 text-center text-muted-foreground"
                 >
-                  {loading ? "Loading..." : "No leads in this view."}
+                  {loading ? <RowSkeleton /> : "No leads in this view."}
                 </TableCell>
               </TableRow>
             )}

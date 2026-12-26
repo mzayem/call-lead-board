@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { onChanged } from "@/lib/store";
+import { cached, keep } from "@/lib/page-cache";
 
 /** Fetch JSON from url (null = skip); refetches on 'dd:changed'. */
 export function useApiData<T = unknown>(url: string | null) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => cached<T>(url) ?? null);
   const [error, setError] = useState("");
   const urlRef = useRef(url);
   useLayoutEffect(() => {
@@ -16,6 +17,7 @@ export function useApiData<T = unknown>(url: string | null) {
     if (!u) return;
     api<T>(u)
       .then((d) => {
+        keep(u, d);
         if (urlRef.current === u) {
           setData(d);
           setError("");
