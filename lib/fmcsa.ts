@@ -25,10 +25,10 @@ import {
   type Cand,
   type Segment,
 } from "./leadScoring";
+import { API_LINKS } from "./api-links";
 
 // SODA3. The old /resource/...json endpoint answers 429/503 for this dataset even with a valid app token.
-export const CENSUS_URL =
-  "https://data.transportation.gov/api/v3/views/az4n-8mr2/query.json";
+export const CENSUS_URL = API_LINKS.census;
 
 /** cargo flag column -> equipment guess */
 export const CARGO_COLUMNS: Record<
@@ -558,8 +558,7 @@ export async function socrata(
 }
 
 // ---- bulk authority check (FMCSA "Motus Carrier - All With History", refreshed daily) ----
-const AUTHORITY_URL =
-  "https://data.transportation.gov/api/v3/views/inys-ebih/query.json";
+const AUTHORITY_URL = API_LINKS.authority;
 
 /** Which of these carriers hold an Active property authority on that exact MC? One request per 500 carriers. */
 export async function activePropertyMcs(
@@ -601,7 +600,7 @@ export async function queryCensus(q: CensusQuery): Promise<MappedCarrier[]> {
 }
 
 // ---- QCMobile (optional) ----
-const QC = "https://mobile.fmcsa.dot.gov/qc/services/carriers";
+const QC = API_LINKS.qcMobile;
 export const hasWebKey = () => !!process.env.FMCSA_WEBKEY;
 
 async function qc(path: string): Promise<unknown> {

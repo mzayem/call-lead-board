@@ -23,6 +23,7 @@ import {
   type SmtpPublic,
 } from "./account";
 import { toast } from "@/components/app/toast";
+import { DIAL_LINKS, RESEARCH_LINKS } from "./api-links";
 
 const NS = "dd:";
 // Account fields (lib/account.ts) live in the database; everything else here is in localStorage.
@@ -32,7 +33,7 @@ export const DEFAULTS = {
     theme: "dark",
     timezone: "auto",
     dialer: "copy",
-    dialerTemplate: "https://voice.google.com/u/0/calls?a=nc,%2B1{phone}",
+    dialerTemplate: DIAL_LINKS.customDefault,
     autoDialNext: false,
     activeSequenceId: null,
     dailyCallCap: 150,
@@ -41,19 +42,19 @@ export const DEFAULTS = {
     researchLinks: [
       {
         label: "SAFER",
-        url: "https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string={dot}",
+        url: RESEARCH_LINKS.safer,
       },
       {
         label: "SMS",
-        url: "https://ai.fmcsa.dot.gov/SMS/Carrier/{dot}/CarrierRegistration.aspx",
+        url: RESEARCH_LINKS.sms,
       },
       {
         label: "L&I",
-        url: "https://li-public.fmcsa.dot.gov/LIVIEW/pkg_carrquery.prc_carrlist?n_dotno={dot}",
+        url: RESEARCH_LINKS.licensing,
       },
       {
         label: "Google",
-        url: "https://www.google.com/search?q={company}+trucking",
+        url: RESEARCH_LINKS.google,
       },
     ],
     spotRates: { van: null, reefer: null, flatbed: null },

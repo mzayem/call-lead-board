@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handle } from "@/lib/api";
+import { API_LINKS } from "@/lib/api-links";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const GET = handle(async () => {
   const key = process.env.EIA_API_KEY;
   if (!key) return NextResponse.json({ configured: false });
   if (cache && Date.now() - cache.at < 6 * 3600 * 1000) return NextResponse.json(cache.data);
-  const url = new URL("https://api.eia.gov/v2/petroleum/pri/gnd/data/");
+  const url = new URL(API_LINKS.eiaDiesel);
   url.searchParams.set("api_key", key);
   url.searchParams.set("frequency", "weekly");
   url.searchParams.set("data[0]", "value");

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handle } from "@/lib/api";
+import { API_LINKS } from "@/lib/api-links";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ let cache: { at: number; data: unknown } | null = null;
 
 export const GET = handle(async () => {
   if (cache && Date.now() - cache.at < 12 * 3600 * 1000) return NextResponse.json(cache.data);
-  const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${SERIES}`, { next: { revalidate: 43200 } });
+  const res = await fetch(`${API_LINKS.fredCsv}?id=${SERIES}`, { next: { revalidate: 43200 } });
   if (!res.ok) throw new Error(`FRED request failed (${res.status})`);
   const rows = (await res.text()).trim().split(/\r?\n/).slice(1)
     .map(l => { const [date, v] = l.split(","); return { date, value: Number(v) }; })

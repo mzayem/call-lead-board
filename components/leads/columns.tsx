@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PriorityBadge, CopyBtn } from "./lead-intel";
 import { ageMonths, copy, fillLink, fmtDate, fmtDateTime, fmtPhone, LocalTime, Sel } from "./util";
+import { RESEARCH_LINKS } from "@/lib/api-links";
 
 export type ColDef = { id: string; label: string; width: number; sort?: string; extra?: boolean; hidden?: boolean };
 export const COLS: ColDef[] = [
@@ -149,7 +150,7 @@ export function Cell({ id, l, ctx }: { id: string; l: Lead; ctx: CellCtx }) {
     case "authority": return (
       <div className="flex items-center gap-1 text-xs">
         <Badge variant={l.authorityStatus === "active" ? "default" : "secondary"} className="h-4 text-[11px]">{l.authorityStatus ?? "unknown"}</Badge>
-        {l.dotNumber && <a aria-label="SAFER" target="_blank" rel="noreferrer" href={fillLink(ctx.research.find(r => r.label === "SAFER")?.url ?? "https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string={dot}", l)}><ExternalLink className="size-3" /></a>}
+        {l.dotNumber && <a aria-label="SAFER" target="_blank" rel="noreferrer" href={fillLink(ctx.research.find(r => r.label === "SAFER")?.url ?? RESEARCH_LINKS.safer, l)}><ExternalLink className="size-3" /></a>}
       </div>);
     case "stage": return (
       <Sel label="Stage" className={`h-6 rounded-full px-2 ${STAGE_CLS[l.stage] ?? ""}`} value={l.stage} onChange={v => ctx.patch(l, { stage: v })} options={STAGES.map(s => ({ value: s, label: STAGE_LABEL[s] }))} />);

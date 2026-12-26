@@ -5,8 +5,9 @@
 //   entityRegistrations[].entityRegistrationOperatingAuthorities[].entityOperatingAuthority{docketNumber,operatingAuthorityType{},operatingAuthorityStatus{operatingAuthorityStatusName},insuranceFilings[{effectiveDate,receivedDate}]} }
 import { normEmail, normPhone, normId } from "./normalize";
 import type { Officer } from "./leadScoring";
+import { API_LINKS } from "./api-links";
 
-export const MOTUS_URL = "https://motus.dot.gov/api/carriers";
+export const MOTUS_URL = API_LINKS.motus;
 
 export interface MotusInfo {
   dot: string;
