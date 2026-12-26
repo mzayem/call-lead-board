@@ -1,6 +1,7 @@
 "use client";
+import { useMediaQuery } from "@/hooks/use-mobile";
 import { toast } from "@/components/app/toast";
-import { useEffect } from "react";
+import { useEffect , useState } from "react";
 import { LogoMark } from "@/components/app/logo";
 import { authClient } from "@/lib/auth/client";
 import Link from "next/link";
@@ -52,7 +53,7 @@ export function useNavCounts() {
   };
 }
 
-const row = "squash flex h-10 w-full items-center gap-3 rounded-btn px-3 text-sm outline-none hover:bg-sidebar-accent max-md:min-h-11";
+const row = "squash flex h-10 shrink-0 [@media(max-height:760px)]:h-8 w-full items-center gap-3 rounded-btn px-3 text-sm outline-none hover:bg-sidebar-accent max-md:min-h-11";
 const on = "bg-primary/12 font-semibold text-primary hover:bg-primary/16";
 
 export function NavLink({ item, count, collapsed, onNavigate }: { item: Item; count?: number; collapsed?: boolean; onNavigate?: () => void }) {
@@ -66,7 +67,7 @@ export function NavLink({ item, count, collapsed, onNavigate }: { item: Item; co
       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
       {!!count && (
         <span title={item.badge === "overdue" ? "Overdue follow-ups" : item.badge === "due" ? "Due today" : "Total"}
-          className={cn("rounded-[999px] px-1.5 text-xs font-semibold tabular-nums", due ? "bg-primary/35 text-foreground" : "bg-secondary text-foreground", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-[10px]")}>
+          className={cn("rounded-[999px] px-1.5 text-xs font-semibold tabular-nums", due ? "bg-primary/35 text-foreground" : "bg-secondary text-foreground", collapsed && "absolute -top-1.5 -right-1 px-1 text-xs leading-4 ring-2 ring-card")}>
           {collapsed && count > 99 ? "99+" : count}
         </span>
       )}
@@ -77,8 +78,11 @@ export function NavLink({ item, count, collapsed, onNavigate }: { item: Item; co
 export function Sidebar() {
   const path = usePathname();
   const [settings, setSettings] = useSettings();
-  const collapsed = settings.sidebarCollapsed;
-  const toggle = () => setSettings(s => ({ ...s, sidebarCollapsed: !s.sidebarCollapsed }));
+  // below 1024px it starts as icons; opening it there does not change the saved setting
+  const narrow = useMediaQuery("(max-width: 1023px)");
+  const [wide, setWide] = useState(false);
+  const collapsed = narrow ? !wide : settings.sidebarCollapsed;
+  const toggle = () => narrow ? setWide(v => !v) : setSettings(s => ({ ...s, sidebarCollapsed: !s.sidebarCollapsed }));
   useEffect(() => {
     const h = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (e.key === "[" && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) toggle(); };
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
@@ -98,13 +102,13 @@ export function Sidebar() {
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto px-2" aria-label="Main">
         {NAV.map((g, i) => (
-          <div key={g.group} className="flex flex-col gap-1 pb-3">
+          <div key={g.group} className="flex flex-col gap-1 pb-3 [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:pb-1">
             {collapsed ? i > 0 && <hr className="mx-2 mb-1 border-border" /> : <p className="px-3 pt-1 text-xs text-muted-foreground">{g.group}</p>}
             {g.items.map(item => <NavLink key={item.href} item={item} count={item.badge ? counts[item.badge] : 0} collapsed={collapsed} />)}
           </div>
         ))}
       </nav>
-      <div className="flex shrink-0 flex-col gap-1 border-t border-border p-2">
+      <div className="flex shrink-0 flex-col gap-1 border-t border-border p-2 [@media(max-height:760px)]:gap-0.5">
         <UsagePopover collapsed={collapsed} />
         <NotificationsPopover collapsed={collapsed} />
         <Link href="/settings" title={collapsed ? "Settings" : undefined} aria-label="Settings" className={cn(row, collapsed && "justify-center px-0", isActive(path, "/settings") && on)}>
@@ -153,7 +157,7 @@ export function NotificationsPopover({ collapsed, side = "right" }: Place) {
     <Popover>
       <PopoverTrigger className={cn(row, "relative", collapsed && "justify-center px-0")} title="Notifications" aria-label="Notifications">
         <Bell className="size-4.5 shrink-0" />{!collapsed && <span className="flex-1 text-left">Notifications</span>}
-        {rows.length > 0 && <span className={cn("rounded-[999px] bg-primary/35 px-1.5 text-xs font-semibold text-foreground", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-[10px]")}>{rows.length}</span>}
+        {rows.length > 0 && <span className={cn("rounded-[999px] bg-primary/35 px-1.5 text-xs font-semibold text-foreground", collapsed && "absolute -top-0.5 -right-0.5 px-1 text-xs")}>{rows.length}</span>}
       </PopoverTrigger>
       <PopoverContent side={side} align="end" className="w-80 gap-2">
         <p className="font-medium">Follow-ups due within 2h</p>

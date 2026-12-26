@@ -27,7 +27,7 @@ export function MobileNav() {
           <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cn(tab, active && "bg-primary/12 font-semibold text-primary")}>
             <i.icon className="size-5" />
             {i.href === "/prospecting" ? "Accounts" : i.label}
-            {due > 0 && <span className="absolute top-0.5 right-2 rounded-[999px] bg-primary/35 px-1 text-[10px] font-semibold text-foreground">{due > 99 ? "99+" : due}</span>}
+            {due > 0 && <span className="absolute top-0.5 right-2 rounded-[999px] bg-primary/35 px-1 text-xs font-semibold text-foreground">{due > 99 ? "99+" : due}</span>}
           </Link>
         );
       })}

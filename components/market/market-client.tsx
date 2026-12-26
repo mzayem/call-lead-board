@@ -82,7 +82,7 @@ function Card({
       id={id}
       className="rounded-lg border border-border bg-card p-4 scroll-mt-20"
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {right}
       </div>
@@ -141,7 +141,7 @@ function Clocks() {
     ["PT", "America/Los_Angeles"],
   ];
   return (
-    <div className="flex gap-3 text-xs">
+    <div className="flex flex-wrap gap-2 text-xs">
       {zones.map(([l, z]) => (
         <div key={l} className="rounded border border-border px-2 py-1">
           <span className="text-muted-foreground">{l}</span>{" "}
@@ -467,7 +467,7 @@ export function MarketClient() {
         <div className="mt-3">
           <FreightTrend />
         </div>
-        <div className="mt-3 flex items-end gap-2">
+        <div className="mt-3 flex flex-wrap items-end gap-2">
           <div>
             <label
               className="text-xs text-muted-foreground"

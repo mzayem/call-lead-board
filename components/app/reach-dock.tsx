@@ -1,4 +1,5 @@
 "use client";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -37,7 +38,9 @@ export function openerFor(lead: Lead, userName: string, company: string) {
 export function ReachDock() {
   const [s] = useSettings();
   const call = useCallSession();
-  const [open, setOpen] = useState(true);
+  const mobile = useIsMobile();
+  const [openPref, setOpen] = useState<boolean | null>(null);
+  const open = openPref ?? (!mobile || !!call);
   const [map, setMap] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const next = useNextLead(s.activeSequenceId);
@@ -56,8 +59,8 @@ export function ReachDock() {
   const onLead = /^\/(prospecting|sequence)\/[^/]+$/.test(usePathname());
   return (
     <>
-      <div ref={box} className={cn("pointer-events-none absolute inset-x-0 bottom-1 z-40 flex justify-center", onLead && !call && "max-md:hidden")}>
-        <section aria-label="Call dock" className={cn("glass pointer-events-auto max-w-full", call && open ? "w-[720px] rounded-card" : "rounded-[999px]")}>
+      <div ref={box} data-dock-idle={call ? undefined : ""} className={cn("pointer-events-none absolute inset-x-0 bottom-1 z-40 flex justify-center", onLead && !call && "max-md:hidden")}>
+        <section aria-label="Call dock" className={cn("glass pointer-events-auto max-w-full", call && open ? "w-[45rem] rounded-card" : "rounded-[999px]")}>
           {!open ? (
             <div className="flex items-center gap-2 p-1.5">
               <Button size="icon" variant="ghost" onClick={() => setOpen(true)} aria-label="Expand call dock"><ChevronUp /></Button>
@@ -68,7 +71,7 @@ export function ReachDock() {
           ) : (
             <div className="flex items-center gap-3 p-2">
               <Button size="icon" variant="ghost" onClick={() => setOpen(false)} aria-label="Collapse call dock"><ChevronDown /></Button>
-              <div className="min-w-0 max-w-[380px]">
+              <div className="min-w-0 max-w-[23.75rem]">
                 {!s.activeSequenceId ? (
                   <Link href="/dashboard" className="text-sm font-medium text-primary hover:underline">Choose a sequence to start calling</Link>
                 ) : lead ? (

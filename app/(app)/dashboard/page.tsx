@@ -126,11 +126,12 @@ export default function DashboardPage() {
   ] as const;
 
   return (
-    <div className="space-y-6 px-1 py-2 md:px-3">
+    // columns follow the room left beside the sidebar, not the window width
+    <div className="@container space-y-6 px-1 py-2 md:px-3">
       <h1 className="sr-only">Home</h1>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2"><NextCall next={next} dueElsewhere={dueElsewhere} onStart={run} /></div>
+      <div className="grid grid-cols-1 gap-6 @[860px]:grid-cols-3">
+        <div className="min-w-0 @[860px]:col-span-2"><NextCall next={next} dueElsewhere={dueElsewhere} onStart={run} /></div>
         <TodayCard dials={(today ?? []).filter(a => a.type === "call").length} connects={(today ?? []).filter(a => a.type === "call" && a.connected).length} due={stats?.due ?? 0} cap={settings.dailyCallCap} loading={!today} onStart={run} />
       </div>
 
@@ -149,10 +150,10 @@ export default function DashboardPage() {
         </div>}
         {show("kpis") && <section className={card} aria-label={`Numbers, ${rangeLabel}`}>
           <h2 className="mb-4 text-base font-semibold">{rangeLabel === "Custom" ? "Custom range" : rangeLabel} in numbers</h2>
-          {loading ? <Skeleton className="h-20 w-full" /> : <dl className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${metrics.length > 3 ? "xl:grid-cols-6" : ""}`}>
-            {metrics.map(([l, v]) => <div key={l} className="flex flex-col gap-2 rounded-inner bg-muted p-4">
+          {loading ? <Skeleton className="h-20 w-full" /> : <dl className="flex flex-wrap gap-3">
+            {metrics.map(([l, v]) => <div key={l} className="flex grow basis-[calc(50%-6px)] flex-col gap-2 rounded-inner bg-muted p-4 @[520px]:basis-[calc(33.333%-8px)] @[1080px]:basis-0">
               <dt className="order-2 text-sm text-muted-foreground">{l}</dt>
-              <dd className="text-[28px] leading-none font-semibold tabular-nums">{v}</dd>
+              <dd className="text-[1.75rem] leading-none font-semibold tabular-nums">{v}</dd>
             </div>)}
           </dl>}
           {!loading && perDay.length > 1 && <>
@@ -170,7 +171,7 @@ export default function DashboardPage() {
         </section>}
       </div>
 
-      {(show("book") || show("followups")) && <div className="grid gap-6 lg:grid-cols-2">
+      {(show("book") || show("followups")) && <div className="grid grid-cols-1 gap-6 @[860px]:grid-cols-2">
         {show("book") && <section className={card} aria-label="Pipeline">
           <h2 className="mb-3 text-base font-semibold">Pipeline</h2>
           {/* one funnel: each stage is a narrower step of the same shape */}
@@ -205,7 +206,7 @@ export default function DashboardPage() {
         </section>}
       </div>}
 
-      {(show("sequence") || show("email")) && <div className="grid gap-6 lg:grid-cols-2">
+      {(show("sequence") || show("email")) && <div className="grid grid-cols-1 gap-6 @[860px]:grid-cols-2">
         {show("sequence") && <section className={card} aria-label="Active sequence">
           <div className="mb-2 flex items-center justify-between"><h2 className="text-base font-semibold">Active sequence</h2><Button size="sm" onClick={run}>Run</Button></div>
           <RadioGroup value={settings.activeSequenceId ?? ""} onValueChange={v => setSettings(p => ({ ...p, activeSequenceId: String(v) }))} className="gap-1 text-sm">

@@ -46,11 +46,11 @@
   --color-success: var(--success);
   --text-color-primary: var(--link);
   --color-warning: var(--warning);
-  --spacing: 4px;
-  --radius-card: 22px;
-  --radius-inner: 16px;
-  --radius-field: 12px;
-  --radius-btn: 14px;
+  --spacing: 0.25rem;
+  --radius-card: 1.375rem;
+  --radius-inner: 1rem;
+  --radius-field: 0.75rem;
+  --radius-btn: 0.875rem;
   --shadow-soft: 0 1px 2px var(--shadow-near), 0 10px 28px var(--shadow-far);
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -162,7 +162,7 @@
   }
   html {
     @apply font-sans bg-background;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   body {
     @apply text-foreground;
@@ -180,6 +180,10 @@
   }
   @media (pointer: coarse) {
     input, select, textarea { font-size: 16px !important; }
+  }
+  /* phones: one flat colour, so the status bar and home area blend into the page */
+  @media (max-width: 767px) {
+    body::before { display: none; }
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -220,5 +224,58 @@
     [data-slot="button"], .squash, .lift { transition-property: background-color, color, border-color, opacity; }
     [data-slot="button"]:active:not(:disabled), .squash:active, .lift:hover { scale: none; translate: none; }
     .animate-in { animation: none; }
+  }
+}
+
+/* phone Home: the next call card already has the Call button */
+@media (max-width: 767px) {
+  body[data-next-call] [data-dock-idle] {
+    display: none;
+  }
+}
+
+/* scrollbars: hidden until that area scrolls, then see-through orange that fades out.
+   The app layout marks the scrolling element with data-scrolling. */
+@property --scroll-thumb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@layer base {
+  * {
+    --scroll-thumb: transparent;
+    transition: --scroll-thumb 0.6s ease;
+  }
+  [data-scrolling] {
+    --scroll-thumb: color-mix(in oklab, #f5a524 55%, transparent);
+    transition-duration: 0.15s;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border-radius: 999px;
+  }
+  /* Firefox only: in Chrome these two would switch the rounded style above off */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--scroll-thumb) transparent;
+      scrollbar-width: thin;
+    }
+  }
+}
+
+/* desktop: the app is drawn at 80%. Sizes are in rem, so scaling the root scales them all.
+   (CSS zoom would do it too, but it puts dropdowns in the wrong place.)
+   Phones and tablets keep full size for touch. */
+@media (min-width: 1024px) {
+  :root:has([data-app-shell]) {
+    font-size: 80%;
   }
 }

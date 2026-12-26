@@ -30,13 +30,13 @@ export function UsTileMap({ colorBy = "tz", values, onSelect, highlight, selecte
       {Object.entries(POS).map(([st, [c, r]]) => {
         let bg: string, op = 1;
         if (colorBy === "heat") { const v = values?.[st] ?? 0; bg = "var(--primary)"; op = v ? 0.2 + 0.8 * (v / max) : 0.08; }
-        else bg = TZ_COLOR[STATE_TZ[st] ?? ""] ?? "#64748b";
+        else bg = TZ_COLOR[STATE_TZ[st] ?? ""] ?? "#94a3b8";
         return (
           <Button key={st} type="button" variant="ghost" onClick={() => onSelect?.(st)} title={`${st}${STATE_TZ[st] ? " · " + STATE_TZ[st] : ""}${values?.[st] != null ? " · " + values[st] : ""}`}
             style={{ gridColumn: c + 1, gridRow: r + 1, aspectRatio: "1 / 1" }}
-            className={cn("relative h-auto w-full min-w-0 items-center justify-center overflow-hidden rounded-md p-0 text-[11px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-ring", hl.has(st) && "ring-2 ring-foreground", selected === st && "ring-2 ring-primary ring-offset-1 ring-offset-background")}>
+            className={cn("relative h-auto w-full min-w-0 items-center justify-center overflow-hidden rounded-md p-0 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring", hl.has(st) && "ring-2 ring-foreground", selected === st && "ring-2 ring-primary ring-offset-1 ring-offset-background")}>
             <span className="absolute inset-0" style={{ background: bg, opacity: op }} />
-            <span className={cn("relative", colorBy === "heat" && op < 0.5 ? "text-foreground" : "")}>{st}</span>
+            <span className={cn("relative", colorBy === "heat" && op < 0.6 ? "text-foreground" : "text-[#0b0f14]")}>{st}</span>
           </Button>
         );
       })}

@@ -17,8 +17,8 @@ export const TZ_COLOR: Record<string, string> = {
   CST: "#10b981",
   MST: "#f59e0b",
   PST: "#a855f7",
-  AKST: "#64748b",
-  HST: "#64748b",
+  AKST: "#94a3b8",
+  HST: "#94a3b8",
 };
 
 export function TileMap({
@@ -62,13 +62,13 @@ export function TileMap({
               onClick={() => onSelect(s)}
               aria-label={s}
               aria-pressed={selected === s}
-              className={`relative h-auto aspect-square w-full min-w-0 rounded-md p-0 text-xs font-semibold text-white border transition ${selected === s ? "ring-2 ring-foreground" : ""} ${dim ? "opacity-25" : ""}`}
-              style={{ background: bg, borderColor: "var(--border)" }}
+              className={`relative h-auto aspect-square w-full min-w-0 rounded-md p-0 text-xs font-semibold border transition ${selected === s ? "ring-2 ring-foreground" : ""} ${dim ? "opacity-25" : ""}`}
+              style={{ background: bg, borderColor: "var(--border)", color: colorBy === "tz" || (counts[s] ?? 0) / max > 0.5 ? "#0b0f14" : "var(--foreground)" }}
             >
               {s}
               {easy.has(s) && (
                 <span
-                  className="absolute right-0.5 top-0 text-[10px]"
+                  className="absolute right-0.5 top-0 text-xs"
                   title="Easy to deliver into"
                 >
                   ✓

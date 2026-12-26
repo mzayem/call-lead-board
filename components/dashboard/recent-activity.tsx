@@ -54,7 +54,7 @@ export function RecentActivity({ today, inRange, rangeLabel, loading, rangeKey }
       ) : (
         <ul className="divide-y divide-border">
           {rows.slice(n * PER, (n + 1) * PER).map((a) => (
-            <li key={a.id} className="grid min-h-14 items-center gap-x-4 gap-y-1 py-2 text-sm md:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.6fr)_9rem]">
+            <li key={a.id} className="grid min-h-14 items-center gap-x-4 gap-y-1 py-2 text-sm @[860px]:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.6fr)_9rem]">
               <span className="text-muted-foreground tabular-nums">{fmtDateTime(a.at)}</span>
               <span className="truncate">{displayName(a.lead?.ownerName) || "-"}</span>
               <Link href={`/prospecting/${a.leadId}`} className="truncate font-medium text-primary hover:underline">{displayName(a.lead?.company) || "Account"}</Link>

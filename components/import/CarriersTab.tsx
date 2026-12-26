@@ -969,7 +969,7 @@ export default function CarriersTab() {
               </li>
             ))}
           </ol>
-          <p className="mt-2 text-[11px] text-muted-foreground">{BTS_SOURCE}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{BTS_SOURCE}</p>
         </section>
       </aside>
       <Dialog open={naming} onOpenChange={setNaming}>
@@ -1023,7 +1023,7 @@ function CountChips({ c }: { c: Counts }) {
       <div className="flex flex-wrap items-center gap-1">
         <span className="text-xs text-muted-foreground">{title}</span>
         {e.map(([k, n]) => (
-          <Badge key={k} variant="secondary" className="text-[11px]">
+          <Badge key={k} variant="secondary" className="text-xs">
             {fmt(k)} · {n}
           </Badge>
         ))}
@@ -1124,13 +1124,13 @@ function PitchRow({
           {r.motus === "unverified" && (
             <Badge
               variant="outline"
-              className="ml-1 text-[10px] border-destructive text-destructive"
+              className="ml-1 text-xs border-destructive text-destructive"
             >
               Unverified
             </Badge>
           )}
           {r.motus === "verified" && (
-            <Badge variant="outline" className="ml-1 text-[10px]">
+            <Badge variant="outline" className="ml-1 text-xs">
               Motus ok
             </Badge>
           )}

@@ -11,10 +11,10 @@ export function TodayCard({ dials, connects, due, cap, loading, onStart }: { dia
   const done = total ? dials / total : 0;
   const rate = dials ? Math.round((connects / dials) * 1000) / 10 + "%" : "0%";
   return (
-    <section className="flex flex-col rounded-card border border-border bg-card p-5 shadow-soft" aria-label="Today">
+    <section className="@container flex min-w-0 flex-col rounded-card border border-border bg-card p-5 shadow-soft" aria-label="Today">
       <h2 className="text-base font-semibold">Today</h2>
       {loading ? <Skeleton className="mt-4 h-32 w-full" /> : (
-        <div className="flex flex-1 items-center gap-4 py-3">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-3 @[330px]:flex-row">
           <div className="relative size-32 shrink-0" role="img" aria-label={`${dials} calls made, ${due} leads still due`}>
             <svg viewBox="0 0 120 120" className="size-full -rotate-90">
               <circle cx="60" cy="60" r={R} fill="none" strokeWidth="10" className="stroke-secondary" />
@@ -22,18 +22,18 @@ export function TodayCard({ dials, connects, due, cap, loading, onStart }: { dia
                 className="stroke-primary transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none" style={{ opacity: done ? 1 : 0 }} />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-[28px] leading-none font-semibold tabular-nums">{dials}</span>
+              <span className="text-[1.75rem] leading-none font-semibold tabular-nums">{dials}</span>
               <span className="mt-1 text-xs text-muted-foreground">{due} due</span>
             </div>
           </div>
           {dials ? (
-            <dl className="grid flex-1 gap-2 text-sm">
+            <dl className="grid w-full min-w-0 flex-1 gap-2 text-sm">
               {([["Dials", dials], ["Connects", connects], ["Connect rate", rate]] as const).map(([k, v]) => (
                 <div key={k} className="flex items-baseline justify-between gap-2"><dt className="text-muted-foreground">{k}</dt><dd className="text-base font-semibold tabular-nums">{v}</dd></div>
               ))}
             </dl>
           ) : (
-            <div className="flex-1 space-y-2">
+            <div className="min-w-0 flex-1 space-y-2 text-center @[330px]:text-left">
               <p className="text-sm">No calls yet today</p>
               <Button variant="call" onClick={onStart}><Phone />Start calling</Button>
             </div>
