@@ -45,9 +45,11 @@ export const DISPOSITIONS: { code: string; label: string; connect: boolean }[] =
     { code: "dialed", label: "Dialed", connect: false },
     { code: "other", label: "Other", connect: false },
   ];
-export const DISP_LABEL: Record<string, string> = Object.fromEntries(
-  [...DISPOSITIONS.map((d) => [d.code, d.label]), ["sent", "Sent"], ["replied", "Replied"]],
-);
+export const DISP_LABEL: Record<string, string> = Object.fromEntries([
+  ...DISPOSITIONS.map((d) => [d.code, d.label]),
+  ["sent", "Sent"],
+  ["replied", "Replied"],
+]);
 export const isConnect = (code?: string | null) =>
   !!DISPOSITIONS.find((d) => d.code === code)?.connect;
 
