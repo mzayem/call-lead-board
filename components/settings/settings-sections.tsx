@@ -98,7 +98,7 @@ export function AppearanceSection() {
           onChange={(v) => up("theme", v)}
           options={[
             { v: "dark", l: "Dark" },
-            { v: "cream", l: "Cream" },
+            { v: "light", l: "Light" },
           ]}
         />
       </Row>
@@ -352,7 +352,7 @@ export function DialerSection() {
           onChange={(v) => up("dialer", v)}
           options={[
             { v: "copy", l: "Copy number" },
-            { v: "tel", l: "tel: link" },
+            { v: "tel", l: "Phone dialer" },
             { v: "gvoice", l: "Google Voice" },
             { v: "custom", l: "Custom URL" },
           ]}
@@ -1024,7 +1024,7 @@ export const SETTINGS_SECTIONS: {
   {
     id: "appearance",
     title: "Appearance",
-    keywords: "theme dark cream light",
+    keywords: "theme dark light",
     C: AppearanceSection,
   },
   {

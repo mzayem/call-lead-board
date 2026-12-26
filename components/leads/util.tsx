@@ -33,8 +33,8 @@ export function LocalTime({ lead }: { lead: Pick<Lead, "timezone" | "state"> }) 
   const now = new Date();
   const txt = now.toLocaleTimeString("en-US", { timeZone: tz.iana, hour: "numeric", minute: "2-digit" });
   const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz.iana, hour: "numeric", hour12: false }).format(now)) % 24;
-  const off = h < 8 || h >= 19;
-  return <span className={off ? "text-destructive" : "text-muted-foreground"} title={off ? "Outside 8am-7pm there" : undefined}>{txt} {tz.key}</span>;
+  const off = h < 8 || h >= 21;
+  return <span className={off ? "text-warning" : "text-muted-foreground"} title={off ? "Outside 8am-9pm there" : undefined}>{txt} {tz.key}</span>;
 }
 
 export function copy(t: string) { navigator.clipboard?.writeText(t).catch(() => {}); }

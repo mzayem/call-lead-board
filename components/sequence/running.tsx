@@ -1001,6 +1001,7 @@ export function RunningTab() {
                             {l.phone ? (
                               <Button
                                 size="xs"
+                                variant="call"
                                 onClick={() => {
                                   placeCall(l.phone!);
                                   go(l.id);

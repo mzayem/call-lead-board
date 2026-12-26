@@ -14,7 +14,7 @@ export function localTime(tz: string | null | undefined, now = new Date()) {
   try {
     const f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true });
     const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", hourCycle: "h23" }).format(now));
-    return { text: f.format(now), hour: h, off: h < 8 || h >= 19 };
+    return { text: f.format(now), hour: h, off: h < 8 || h >= 21 };
   } catch { return null; }
 }
 
@@ -24,7 +24,7 @@ export function LiveClock({ tz, className, showCode = true }: { tz?: string | nu
   const t = localTime(tz, now);
   if (!t) return <span className={cn("text-muted-foreground", className)}>{tz}</span>;
   return (
-    <span className={cn("whitespace-nowrap tabular-nums", t.off ? "text-amber-500" : "text-muted-foreground", className)} title={t.off ? "Outside 8am-7pm there. Avoid calling." : "Business hours"}>
+    <span className={cn("whitespace-nowrap tabular-nums", t.off ? "text-warning" : "text-muted-foreground", className)} title={t.off ? "Outside 8am-9pm there. Avoid calling." : "Business hours"}>
       {t.text}{showCode && ` ${tz}`}{t.off && " ⚠"}
     </span>
   );

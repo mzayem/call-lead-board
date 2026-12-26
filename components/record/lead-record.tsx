@@ -39,6 +39,7 @@ import {
   logActivity,
   logCall,
   patchLead,
+  scheduleFollowUp,
   sendLeadEmail,
   skipStep,
   toQuery,
@@ -107,7 +108,7 @@ function useLocalTime(lead: Lead | null) {
       minute: "2-digit",
       hour12: true,
     }).format(now),
-    warn: hour < 8 || hour >= 19,
+    warn: hour < 8 || hour >= 21,
   };
 }
 
@@ -257,29 +258,8 @@ export default function LeadRecord({ id }: { id: string }) {
   }) {
     const cur = leadRef.current;
     if (!cur) return;
-    const iso = new Date(`${d.date}T${d.time || "09:00"}`).toISOString();
     try {
-      await patchLead(cur.id, {
-        set: {
-          followUpAt: iso,
-          followUpPriority: d.priority,
-          followUpNotified: false,
-        },
-      });
-      setStore("history", (h) => [
-        ...h,
-        {
-          leadId: cur.id,
-          at: new Date().toISOString(),
-          by: s.userName,
-          changes: [{ field: "followUpAt", from: cur.followUpAt, to: iso }],
-        },
-      ]);
-      await logActivity({
-        leadId: cur.id,
-        type: "followup",
-        note: `Follow-up ${new Date(iso).toLocaleString()} (${d.priority})${d.remind ? " · email 15 min before" : ""}`,
-      });
+      await scheduleFollowUp(cur, d);
       toast.success("Follow-up set");
     } catch (e) {
       toast.error((e as Error).message);
@@ -574,7 +554,7 @@ export default function LeadRecord({ id }: { id: string }) {
             className="flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-2 text-sm text-destructive"
           >
             <AlertTriangle className="size-4" />
-            It is {lt.text} {lt.code} for this lead (outside 8am-7pm). Consider
+            It is {lt.text} {lt.code} for this lead (outside 8am-9pm). Consider
             calling later.
           </div>
         )}
@@ -590,7 +570,7 @@ export default function LeadRecord({ id }: { id: string }) {
           >
             Log
           </Button>
-          <Button size="sm" onClick={dial}>
+          <Button size="sm" variant="call" onClick={dial}>
             <Phone />
             Dial
           </Button>

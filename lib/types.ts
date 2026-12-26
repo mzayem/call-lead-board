@@ -108,7 +108,7 @@ export type Settings = {
   userName: string;
   company: string;
   punchLine: string;
-  theme: "dark" | "cream";
+  theme: "dark" | "light";
   timezone: string; // "auto" or IANA
   dialer: "copy" | "tel" | "gvoice" | "custom";
   dialerTemplate: string;

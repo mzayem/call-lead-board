@@ -130,6 +130,10 @@ function readLocal<K extends StoreKey>(k: K): V<K> {
           ? { ...(DEFAULTS[k] as object), ...p }
           : (p ?? DEFAULTS[k]);
       if (Array.isArray(DEFAULTS[k]) && !Array.isArray(val)) val = DEFAULTS[k];
+      // the Cream theme was replaced by Light
+      const st = val as { theme?: string };
+      if (k === "settings" && st.theme === "cream")
+        val = { ...st, theme: "light" };
     } catch {
       val = DEFAULTS[k];
     }

@@ -12,7 +12,7 @@ export function SelectField({ value, onChange, options, label, placeholder, clas
   return (
     <span className={cn("relative inline-flex w-fit", className)}>
       <select id={id} aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}
-        className="h-7 w-full min-w-0 cursor-pointer appearance-none rounded-2xl border border-transparent bg-input/50 py-0 pr-8 pl-3 text-sm text-foreground outline-none transition-[color,box-shadow] duration-200 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50">
+        className="h-8 max-md:h-11 w-full min-w-0 cursor-pointer appearance-none rounded-field border border-input bg-muted py-0 pr-8 pl-3 text-sm text-foreground outline-none transition-[color,box-shadow] duration-200 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50">
         {!known && <option value={value} disabled hidden>{placeholder ?? ""}</option>}
         {options.map(o => <option key={o.value} value={o.value} className="bg-popover text-popover-foreground">{o.label}</option>)}
       </select>

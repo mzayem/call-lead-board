@@ -23,7 +23,7 @@ function Inner() {
       <div className="flex items-center gap-3">
         <h1 className="text-xl font-semibold">Sequences</h1>
         <Popover>
-          <PopoverTrigger render={<Badge variant="outline" className="cursor-pointer text-muted-foreground hover:bg-muted" />}>What is a sequence?</PopoverTrigger>
+          <PopoverTrigger nativeButton={false} render={<Badge variant="outline" className="cursor-pointer text-muted-foreground hover:bg-muted" />}>What is a sequence?</PopoverTrigger>
           <PopoverContent className="w-80 text-sm">A sequence is a timed plan of calls, emails and texts. Add a carrier to one and it tells you what to do each day: Day 1 call and email, Day 4 follow up, and so on, ending with a break-up email. Only what is due today shows up in Running.</PopoverContent>
         </Popover>
       </div>

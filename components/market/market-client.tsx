@@ -337,6 +337,7 @@ export function MarketClient() {
         <Button
           variant="ghost"
           size="sm"
+          nativeButton={false}
           render={<Link href="/dashboard" />}
           className="text-muted-foreground"
         >

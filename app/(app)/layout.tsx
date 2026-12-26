@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/app/sidebar";
-import { GlobalSearch } from "@/components/app/global-search";
+import { TopBar } from "@/components/app/top-bar";
+import { MobileNav } from "@/components/app/mobile-nav";
 import { ReachDock } from "@/components/app/reach-dock";
 import { Toaster } from "@/components/app/toast";
 import { Reminders } from "@/components/app/reminders";
@@ -11,10 +13,10 @@ import { Button } from "@/components/ui/button";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [s] = useSettings();
+  const onLead = /^\/(prospecting|sequence)\/[^/]+$/.test(usePathname());
   useEffect(() => {
     const c = document.documentElement.classList;
-    c.toggle("cream", s.theme === "cream");
-    c.toggle("dark", s.theme !== "cream");
+    c.toggle("dark", s.theme !== "light");
   }, [s.theme]);
   // Nothing renders until the account settings are in, so no page sees default caps or work days.
   const [load, setLoad] = useState<{ ready: boolean; error?: string }>({ ready: false });
@@ -32,13 +34,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     </div>
   );
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-dvh gap-3 overflow-hidden p-3 max-md:flex-col max-md:gap-2 max-md:p-2 max-md:pt-[max(8px,env(safe-area-inset-top))] max-md:pb-[max(8px,env(safe-area-inset-bottom))]">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4"><GlobalSearch /></header>
-        <main className="min-h-0 flex-1 overflow-auto p-4">{children}</main>
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+        <TopBar />
+        {/* the dock floats over the page; this room at the end lets the last row scroll clear of it */}
+        <main className={`min-h-0 flex-1 overflow-auto ${onLead ? "md:pb-[calc(var(--dock-h,64px)+24px)]" : "pb-[calc(var(--dock-h,64px)+24px)]"}`}>{children}</main>
+        <ReachDock />
       </div>
-      <ReachDock />
+      <MobileNav />
       <Toaster />
       <ConfirmHost />
       <Reminders />

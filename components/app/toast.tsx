@@ -92,7 +92,7 @@ export function Toaster() {
   return (
     <div
       data-toaster=""
-      className="pointer-events-none fixed top-3 right-3 z-100 flex max-h-[calc(100vh-1.5rem)] overflow-y-auto w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2"
+      className="pointer-events-none fixed top-20 right-3 z-100 flex max-h-[calc(100vh-6rem)] overflow-y-auto w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2"
       aria-live="polite"
     >
       {list.map((t) => (
@@ -102,7 +102,7 @@ export function Toaster() {
           className="pointer-events-auto flex shrink-0 items-start gap-2 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
         >
           {t.kind === "success" ? (
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
           ) : t.kind === "error" ? (
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
           ) : t.kind === "loading" ? (

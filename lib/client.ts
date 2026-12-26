@@ -186,6 +186,34 @@ export async function skipStep(lead: Lead) {
   });
   return patchLead(lead.id, { set: a.set, addTags: a.addTags });
 }
+/** Set a follow-up on a lead and record it in its history and activity log. */
+export async function scheduleFollowUp(
+  lead: Lead,
+  d: { date: string; time: string; priority: string; remind: boolean },
+) {
+  const iso = new Date(`${d.date}T${d.time || "09:00"}`).toISOString();
+  await patchLead(lead.id, {
+    set: {
+      followUpAt: iso,
+      followUpPriority: d.priority,
+      followUpNotified: false,
+    },
+  });
+  setStore("history", (h) => [
+    ...h,
+    {
+      leadId: lead.id,
+      at: new Date().toISOString(),
+      by: getStore("settings").userName,
+      changes: [{ field: "followUpAt", from: lead.followUpAt, to: iso }],
+    },
+  ]);
+  await logActivity({
+    leadId: lead.id,
+    type: "followup",
+    note: `Follow-up ${new Date(iso).toLocaleString()} (${d.priority})${d.remind ? " · email 15 min before" : ""}`,
+  });
+}
 /** True if the call/email/text log shows you already worked this lead today. */
 export async function loggedToday(id: string) {
   const r = await api<{ total: number }>(

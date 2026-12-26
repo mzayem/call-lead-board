@@ -39,6 +39,21 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-surface-muted: var(--muted);
+  --color-glass: var(--glass);
+  --color-call: var(--call);
+  --color-call-foreground: var(--call-foreground);
+  --color-success: var(--success);
+  --color-brand: var(--brand);
+  --color-brand-text: var(--brand-text);
+  --color-warning: var(--warning);
+  --spacing: 4px;
+  --radius-card: 22px;
+  --radius-inner: 16px;
+  --radius-field: 12px;
+  --radius-btn: 14px;
+  --shadow-soft: 0 1px 2px var(--shadow-near), 0 10px 28px var(--shadow-far);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,86 +63,165 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root, .dark {
-  --background: oklch(0.16 0.004 60);
-  --foreground: oklch(0.96 0.005 80);
-  --card: oklch(0.205 0.005 60);
-  --card-foreground: oklch(0.96 0.005 80);
-  --popover: oklch(0.225 0.005 60);
-  --popover-foreground: oklch(0.96 0.005 80);
-  --primary: oklch(0.705 0.213 47.604);
-  --primary-foreground: oklch(0.16 0.02 50);
-  --secondary: oklch(0.28 0.006 60);
-  --secondary-foreground: oklch(0.96 0.005 80);
-  --muted: oklch(0.255 0.005 60);
-  --muted-foreground: oklch(0.72 0.01 70);
-  --accent: oklch(0.29 0.01 55);
-  --accent-foreground: oklch(0.96 0.005 80);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.705 0.213 47.604 / 60%);
-  --chart-1: oklch(0.837 0.128 66.29);
-  --chart-2: oklch(0.705 0.213 47.604);
-  --chart-3: oklch(0.646 0.222 41.116);
-  --chart-4: oklch(0.553 0.195 38.402);
-  --chart-5: oklch(0.47 0.157 37.304);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.185 0.005 60);
-  --sidebar-foreground: oklch(0.96 0.005 80);
-  --sidebar-primary: oklch(0.705 0.213 47.604);
-  --sidebar-primary-foreground: oklch(0.16 0.02 50);
-  --sidebar-accent: oklch(0.28 0.01 55);
-  --sidebar-accent-foreground: oklch(0.96 0.005 80);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.705 0.213 47.604 / 60%);
-  color-scheme: dark;
+/* Light is the base; .dark overrides it. Colour roles: --call only for Call/Dial/Start calling,
+   --primary for selected state and links, --success, --warning (due or waiting), --destructive. */
+:root {
+  --background: #eef2f5;
+  --foreground: #12212e;
+  --card: #ffffff;
+  --card-foreground: #12212e;
+  --popover: #ffffff;
+  --popover-foreground: #12212e;
+  --primary: #0f6673;
+  --primary-foreground: #ffffff;
+  --secondary: #e7eef2;
+  --secondary-foreground: #12212e;
+  --muted: #f5f8fa;
+  --muted-foreground: #526473;
+  --accent: #e3eef0;
+  --accent-foreground: #12212e;
+  --destructive: #b91c1c;
+  --success: #166534;
+  --warning: #854d0e;
+  --call: #c2410c;
+  --call-foreground: #ffffff;
+  /* logo amber: decoration and the wordmark only, never a state or an action */
+  --brand: #f5a524;
+  --brand-text: #a85d00;
+  --border: #dce4ea;
+  --input: #c3d0da;
+  --ring: #0f6673;
+  --chart-1: #0f6673;
+  --chart-2: #2f8f9b;
+  --chart-3: #526473;
+  --chart-4: #854d0e;
+  --chart-5: #166534;
+  --radius: 0.75rem;
+  --sidebar: rgb(255 255 255 / 68%);
+  --sidebar-foreground: #12212e;
+  --sidebar-primary: #0f6673;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(15 102 115 / 9%);
+  --sidebar-accent-foreground: #12212e;
+  --sidebar-border: #dce4ea;
+  --sidebar-ring: #0f6673;
+  --glass: rgb(255 255 255 / 68%);
+  --glass-highlight: rgb(255 255 255 / 85%);
+  --ambient-a: #cfe5e6;
+  --ambient-b: #fbe3d4;
+  --shadow-near: rgb(18 33 46 / 5%);
+  --shadow-far: rgb(18 33 46 / 7%);
+  color-scheme: light;
 }
 
-.cream {
-  --background: oklch(0.965 0.018 85);
-  --foreground: oklch(0.24 0.02 60);
-  --card: oklch(0.985 0.012 85);
-  --card-foreground: oklch(0.24 0.02 60);
-  --popover: oklch(0.99 0.01 85);
-  --popover-foreground: oklch(0.24 0.02 60);
-  --primary: oklch(0.646 0.222 41.116);
-  --primary-foreground: oklch(0.99 0.01 80);
-  --secondary: oklch(0.93 0.02 85);
-  --secondary-foreground: oklch(0.28 0.02 60);
-  --muted: oklch(0.94 0.02 85);
-  --muted-foreground: oklch(0.5 0.02 65);
-  --accent: oklch(0.92 0.03 80);
-  --accent-foreground: oklch(0.25 0.02 60);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.88 0.02 80);
-  --input: oklch(0.88 0.02 80);
-  --ring: oklch(0.646 0.222 41.116 / 55%);
-  --sidebar: oklch(0.94 0.022 85);
-  --sidebar-foreground: oklch(0.24 0.02 60);
-  --sidebar-primary: oklch(0.646 0.222 41.116);
-  --sidebar-primary-foreground: oklch(0.99 0.01 80);
-  --sidebar-accent: oklch(0.9 0.03 80);
-  --sidebar-accent-foreground: oklch(0.25 0.02 60);
-  --sidebar-border: oklch(0.88 0.02 80);
-  --sidebar-ring: oklch(0.646 0.222 41.116 / 55%);
-  color-scheme: light;
+.dark {
+  --background: #0c151d;
+  --foreground: #edf3f7;
+  --card: #14202a;
+  --card-foreground: #edf3f7;
+  --popover: #172530;
+  --popover-foreground: #edf3f7;
+  --primary: #5cc4d1;
+  --primary-foreground: #06222a;
+  --secondary: #22323f;
+  --secondary-foreground: #edf3f7;
+  --muted: #1a2833;
+  --muted-foreground: #9db0be;
+  --accent: #21343f;
+  --accent-foreground: #edf3f7;
+  --destructive: #f87171;
+  --success: #4ade80;
+  --warning: #facc15;
+  --brand: #f5a524;
+  --brand-text: #f5a524;
+  --border: #263743;
+  --input: #3a5061;
+  --ring: #5cc4d1;
+  --chart-1: #5cc4d1;
+  --chart-2: #3b98a4;
+  --chart-3: #9db0be;
+  --chart-4: #facc15;
+  --chart-5: #4ade80;
+  --sidebar: rgb(22 35 46 / 66%);
+  --sidebar-foreground: #edf3f7;
+  --sidebar-primary: #5cc4d1;
+  --sidebar-primary-foreground: #06222a;
+  --sidebar-accent: rgb(92 196 209 / 12%);
+  --sidebar-accent-foreground: #edf3f7;
+  --sidebar-border: #263743;
+  --sidebar-ring: #5cc4d1;
+  --glass: rgb(22 35 46 / 66%);
+  --glass-highlight: rgb(255 255 255 / 8%);
+  --ambient-a: #12343a;
+  --ambient-b: #3a2118;
+  --shadow-near: rgb(2 8 14 / 30%);
+  --shadow-far: rgb(2 8 14 / 30%);
+  color-scheme: dark;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
-    @apply font-sans;
+    @apply font-sans bg-background;
+    font-size: 14px;
+  }
+  body {
+    @apply text-foreground;
+  }
+  /* Two large, soft, static shapes behind the shell. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(48vw 48vw at 8% 0%, var(--ambient-a), transparent 70%),
+      radial-gradient(44vw 44vw at 96% 100%, var(--ambient-b), transparent 70%);
+  }
+  @media (pointer: coarse) {
+    input, select, textarea { font-size: 16px !important; }
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--foreground) 22%, transparent); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
+
+/* Frosted glass, only for floating layers. */
+@utility glass {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-soft);
+  @supports (backdrop-filter: blur(1px)) {
+    background-color: var(--glass);
+    backdrop-filter: blur(20px) saturate(150%);
   }
 }
-@layer base {
-  html { font-size: 14px; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--foreground) 22%, transparent); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-  ::-webkit-scrollbar-track { background: transparent; }
+
+/* Buttons compress when pressed and spring back. */
+@layer utilities {
+  [data-slot="button"], .squash {
+    transition:
+      scale 220ms var(--ease-spring),
+      background-color 160ms, color 160ms, border-color 160ms, box-shadow 160ms, opacity 160ms;
+  }
+  [data-slot="button"]:active:not(:disabled):not([aria-haspopup]), .squash:active {
+    scale: 0.97;
+    transition-duration: 90ms;
+  }
+  .lift {
+    transition: translate 160ms ease-out, box-shadow 160ms ease-out;
+  }
+  .lift:hover { translate: 0 -2px; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="button"], .squash, .lift { transition-property: background-color, color, border-color, opacity; }
+    [data-slot="button"]:active:not(:disabled), .squash:active, .lift:hover { scale: none; translate: none; }
+    .animate-in { animation: none; }
+  }
 }
