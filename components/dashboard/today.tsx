@@ -14,7 +14,7 @@ export function TodayCard({ dials, connects, due, cap, loading, onStart }: { dia
     <section className="@container flex min-w-0 flex-col rounded-card border border-border bg-card p-5 shadow-soft" aria-label="Today">
       <h2 className="text-base font-semibold">Today</h2>
       {loading ? <Skeleton className="mt-4 h-32 w-full" /> : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-3 @[330px]:flex-row">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-3 @[20.625rem]:flex-row">
           <div className="relative size-32 shrink-0" role="img" aria-label={`${dials} calls made, ${due} leads still due`}>
             <svg viewBox="0 0 120 120" className="size-full -rotate-90">
               <circle cx="60" cy="60" r={R} fill="none" strokeWidth="10" className="stroke-secondary" />
@@ -33,7 +33,7 @@ export function TodayCard({ dials, connects, due, cap, loading, onStart }: { dia
               ))}
             </dl>
           ) : (
-            <div className="min-w-0 flex-1 space-y-2 text-center @[330px]:text-left">
+            <div className="min-w-0 flex-1 space-y-2 text-center @[20.625rem]:text-left">
               <p className="text-sm">No calls yet today</p>
               <Button variant="call" onClick={onStart}><Phone />Start calling</Button>
             </div>
